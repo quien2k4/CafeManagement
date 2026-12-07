@@ -45,19 +45,35 @@
                                     <Ellipse Width="8" Height="8" Fill="White" Margin="0,0,6,0"/>
                                     <TextBlock Text="{Binding NetworkStatusText}" Foreground="White" FontWeight="Bold" FontSize="11"/>
                                 </StackPanel>
-                                <Border DockPanel.Dock="Right" Background="#9B2C2C" CornerRadius="4" Padding="6,2" HorizontalAlignment="Right">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding PendingSyncCount}" Value="0">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock Text="{Binding PendingSyncCount, StringFormat='Pending: {0}'}" Foreground="White" FontWeight="Bold" FontSize="10"/>
-                                </Border>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Border Background="#D97706" CornerRadius="4" Padding="6,2" Margin="0,0,4,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ConflictSyncCount}" Value="0">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding ConflictSyncCount, StringFormat='Conflict: {0}'}" Foreground="White" FontWeight="Bold" FontSize="10"/>
+                                    </Border>
+
+                                    <Border Background="#9B2C2C" CornerRadius="4" Padding="6,2">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PendingSyncCount}" Value="0">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding PendingSyncCount, StringFormat='Pending: {0}'}" Foreground="White" FontWeight="Bold" FontSize="10"/>
+                                    </Border>
+                                </StackPanel>
                             </DockPanel>
                         </Border>
 

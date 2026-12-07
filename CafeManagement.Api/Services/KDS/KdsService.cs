@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using CafeManagement.Api.Data;
 using CafeManagement.Api.Services.Interfaces;
+using CafeManagement.Core.Common.Constants;
 using CafeManagement.Core.DTOs.KDS;
 
 namespace CafeManagement.Api.Services.KDS;
@@ -24,7 +25,7 @@ public class KdsService : IKdsService
             .Include(o => o.Items)
                 .ThenInclude(i => i.Toppings)
                     .ThenInclude(t => t.Topping)
-            .Where(o => o.BranchId == branchId && (o.OrderStatus == "PAID" || o.OrderStatus == "PREPARING" || o.OrderStatus == "READY"))
+            .Where(o => o.BranchId == branchId && (o.OrderStatus == OrderStatuses.Paid || o.OrderStatus == OrderStatuses.Preparing || o.OrderStatus == OrderStatuses.Ready))
             .OrderBy(o => o.CreatedAt)
             .ToListAsync();
 
@@ -83,9 +84,9 @@ public class KdsService : IKdsService
         var order = await _db.Orders.FindAsync(item.OrderId);
         if (order != null)
         {
-            if (status == "PREPARING" && order.OrderStatus == "PAID")
+            if (status == "PREPARING" && order.OrderStatus == OrderStatuses.Paid)
             {
-                order.OrderStatus = "PREPARING";
+                order.OrderStatus = OrderStatuses.Preparing;
             }
             else if (status == "READY")
             {
@@ -93,7 +94,7 @@ public class KdsService : IKdsService
                 bool allReady = allItems.All(i => i.OrderItemId == orderItemId || i.ItemStatus == "READY" || i.ItemStatus == "SERVED");
                 if (allReady)
                 {
-                    order.OrderStatus = "READY";
+                    order.OrderStatus = OrderStatuses.Ready;
                 }
             }
         }
@@ -107,7 +108,7 @@ public class KdsService : IKdsService
         var order = await _db.Orders.FindAsync(orderId);
         if (order == null) return false;
 
-        order.OrderStatus = "COMPLETED";
+        order.OrderStatus = OrderStatuses.Completed;
 
         var items = await _db.OrderItems.Where(i => i.OrderId == orderId).ToListAsync();
         foreach (var itm in items)

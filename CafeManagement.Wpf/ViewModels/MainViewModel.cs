@@ -246,6 +246,9 @@ public partial class MainViewModel : ObservableObject
     private int _pendingSyncCount = 0;
 
     [ObservableProperty]
+    private int _conflictSyncCount = 0;
+
+    [ObservableProperty]
     private string _networkStatusText = "ONLINE";
 
     [ObservableProperty]
@@ -522,6 +525,7 @@ public partial class MainViewModel : ObservableObject
         var syncMgr = OfflineSyncManager.Instance;
         IsOnline = syncMgr.IsOnline;
         PendingSyncCount = syncMgr.PendingSyncCount;
+        ConflictSyncCount = syncMgr.ConflictCount;
         NetworkStatusText = IsOnline ? "ONLINE" : "OFFLINE";
         NetworkStatusBadgeColor = IsOnline ? "#38A169" : "#E53E3E";
 
@@ -540,6 +544,7 @@ public partial class MainViewModel : ObservableObject
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 PendingSyncCount = count;
+                ConflictSyncCount = OfflineSyncManager.Instance.ConflictCount;
             });
         };
 
@@ -551,9 +556,18 @@ public partial class MainViewModel : ObservableObject
                 if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
                 if (dlg.ShowDialog() == true)
                 {
-                    await OfflineSyncManager.Instance.ResolveConflictAsync(conflict.LocalId, conflict.ServerOrderId, dlg.ResultChoice);
-                    MessageBox.Show($"Đã xử lý xung đột đơn #{conflict.OrderNumber} thành công ({dlg.ResultChoice})!", "Đồng Bộ", MessageBoxButton.OK, MessageBoxImage.Information);
+                    bool ok = await OfflineSyncManager.Instance.ResolveConflictAsync(conflict.LocalId, conflict.ServerOrderId, dlg.ResultChoice);
+                    if (ok)
+                    {
+                        MessageBox.Show($"Đã xử lý xung đột đơn #{conflict.OrderNumber} thành công ({dlg.ResultChoice})!", "Đồng Bộ", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show($"Không thể xử lý xung đột đơn #{conflict.OrderNumber}. Đơn đã được giữ trong Hàng đợi Đồng bộ để xử lý lại.", "Lỗi Đồng Bộ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
                 }
+                PendingSyncCount = OfflineSyncManager.Instance.PendingSyncCount;
+                ConflictSyncCount = OfflineSyncManager.Instance.ConflictCount;
             });
         };
 
@@ -564,8 +578,26 @@ public partial class MainViewModel : ObservableObject
     public async Task ManualSyncAsync()
     {
         bool online = await OfflineSyncManager.Instance.CheckConnectionAsync();
+        PendingSyncCount = OfflineSyncManager.Instance.PendingSyncCount;
+        ConflictSyncCount = OfflineSyncManager.Instance.ConflictCount;
+
         if (!online)
         {
+            if (PendingSyncCount > 0 || ConflictSyncCount > 0)
+            {
+                var res = MessageBox.Show(
+                    $"🔴 Hiện tại máy POS đang OFFLINE (Không thể kết nối đến máy chủ {ApiClient.Instance.BaseUrl}).\n\n" +
+                    $"• Số đơn đang chờ đồng bộ: {PendingSyncCount} đơn (Xung đột: {ConflictSyncCount})\n\n" +
+                    $"Bạn có muốn mở danh sách Hàng đợi Đồng bộ để xem chi tiết không?",
+                    "Trạng Thái Mạng", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+                if (res == MessageBoxResult.Yes)
+                {
+                    OpenSyncQueueWindow();
+                }
+                return;
+            }
+
             MessageBox.Show(
                 $"🔴 Hiện tại máy POS đang OFFLINE (Không thể kết nối đến máy chủ {ApiClient.Instance.BaseUrl}).\n\n" +
                 $"• Số đơn đang chờ đồng bộ: {PendingSyncCount} đơn\n\n" +
@@ -574,15 +606,42 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (PendingSyncCount == 0)
+        if (PendingSyncCount == 0 && ConflictSyncCount == 0)
         {
             MessageBox.Show($"🟢 Kết nối máy chủ ({ApiClient.Instance.BaseUrl}) HOÀN HẢO!\n• Tất cả đơn hàng đã được đồng bộ 100%.", "Đồng Bộ", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
+        if (ConflictSyncCount > 0)
+        {
+            OpenSyncQueueWindow();
+            return;
+        }
+
         int before = PendingSyncCount;
         await OfflineSyncManager.Instance.TriggerSyncAsync();
-        MessageBox.Show($"🎉 Đã kiểm tra và tiến hành đồng bộ {before} đơn hàng lên máy chủ!", "Đồng Bộ Thành Công", MessageBoxButton.OK, MessageBoxImage.Information);
+        PendingSyncCount = OfflineSyncManager.Instance.PendingSyncCount;
+        ConflictSyncCount = OfflineSyncManager.Instance.ConflictCount;
+
+        if (PendingSyncCount > 0 || ConflictSyncCount > 0)
+        {
+            OpenSyncQueueWindow();
+        }
+        else
+        {
+            MessageBox.Show($"🎉 Đã kiểm tra và đồng bộ thành công {before} đơn hàng lên máy chủ!", "Đồng Bộ Thành Công", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    [RelayCommand]
+    public void OpenSyncQueueWindow()
+    {
+        var wnd = new SyncQueueWindow();
+        if (Application.Current?.MainWindow != null) wnd.Owner = Application.Current.MainWindow;
+        wnd.ShowDialog();
+
+        PendingSyncCount = OfflineSyncManager.Instance.PendingSyncCount;
+        ConflictSyncCount = OfflineSyncManager.Instance.ConflictCount;
     }
 
     [RelayCommand]
@@ -1047,12 +1106,32 @@ public partial class MainViewModel : ObservableObject
                         BranchName = BranchName,
                         CashierUserId = req.CashierUserId,
                         CashierName = CurrentCashier,
+                        OrderType = req.OrderType,
                         Status = "OFFLINE_PENDING",
                         SubTotal = req.SubTotal,
                         DiscountAmount = req.DiscountAmount,
                         FinalAmount = req.FinalAmount,
                         PaymentMethod = req.PaymentMethod,
-                        CreatedAt = offlineRecord.CreatedAt
+                        CreatedAt = offlineRecord.CreatedAt,
+                        Items = CartItems.Select(c => new OrderItemDto
+                        {
+                            VariantId = c.Variant.VariantId > 0 ? c.Variant.VariantId : 1,
+                            ProductName = c.Product.ProductName,
+                            Size = c.Variant.Size ?? "M",
+                            Quantity = c.Quantity,
+                            UnitPrice = c.UnitPrice,
+                            SubTotal = c.LineTotal,
+                            SugarLevel = c.SugarLevel,
+                            IceLevel = c.IceLevel,
+                            Note = c.Note,
+                            Toppings = c.Toppings.Select(t => new OrderItemToppingDto
+                            {
+                                ToppingId = t.Topping.ToppingId,
+                                ToppingName = t.Topping.ToppingName,
+                                Quantity = t.Quantity,
+                                UnitPrice = t.Topping.Price
+                            }).ToList()
+                        }).ToList()
                     };
                 }
 
@@ -1213,7 +1292,7 @@ public partial class MainViewModel : ObservableObject
             var promo = await PromotionApiClient.Instance.GetPromotionByCodeAsync(code);
             if (promo == null)
             {
-                MessageBox.Show($"Mã khuyến mãi '{code}' không tồn tại trong hệ thống!", "Không hợp lệ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"Mã khuyến mãi '{code}' không tồn tại, đã hết hạn hoặc đã hết lượt sử dụng!", "Không hợp lệ", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -1572,7 +1651,8 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            var dlg = new OfflineInventoryWindow();
+            int branchId = CurrentSession.BranchId > 0 ? CurrentSession.BranchId : 1;
+            var dlg = new OfflineInventoryWindow(branchId);
             if (Application.Current?.MainWindow != null)
             {
                 dlg.Owner = Application.Current.MainWindow;

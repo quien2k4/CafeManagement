@@ -237,4 +237,17 @@ catch (Exception ex)
     Console.WriteLine($"[DB INIT] Lỗi kiểm tra cấu trúc bảng: {ex.Message}");
 }
 
+// Hỗ trợ nạp bộ dữ liệu mẫu kiểm thử qua dòng lệnh:
+//   dotnet run --project CafeManagement.Api -- --seed
+//   dotnet run --project CafeManagement.Api -- --reset-seed
+bool runSeedOnly = args.Any(a => a.Equals("--seed", StringComparison.OrdinalIgnoreCase));
+bool runResetSeed = args.Any(a => a.Equals("--reset-seed", StringComparison.OrdinalIgnoreCase));
+if (runSeedOnly || runResetSeed)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<CafeDbContext>();
+    await SampleDataSeeder.SeedAsync(db, resetExisting: runResetSeed);
+    return;
+}
+
 app.Run();

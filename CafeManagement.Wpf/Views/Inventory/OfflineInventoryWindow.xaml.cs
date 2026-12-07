@@ -11,12 +11,14 @@ namespace CafeManagement.Wpf.Views.Inventory;
 
 public partial class OfflineInventoryWindow : Window
 {
+    private readonly int _branchId;
     private List<OfflineInventoryItemViewModel> _allItems = [];
     private OfflineInventoryItemViewModel? _selectedItem;
 
-    public OfflineInventoryWindow()
+    public OfflineInventoryWindow(int branchId = 1)
     {
         InitializeComponent();
+        _branchId = branchId > 0 ? branchId : 1;
         Loaded += OfflineInventoryWindow_Loaded;
     }
 
@@ -236,7 +238,7 @@ public partial class OfflineInventoryWindow : Window
 
         try
         {
-            int branchId = 1; // Chi nhánh mặc định hoặc hiện tại
+            int branchId = _branchId;
             var stocks = await InventoryApiClient.Instance.GetBranchInventoryAsync(branchId);
             if (stocks.Count > 0)
             {

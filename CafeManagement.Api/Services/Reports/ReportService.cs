@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using CafeManagement.Api.Data;
 using CafeManagement.Api.Services.Interfaces;
+using CafeManagement.Core.Common.Constants;
 using CafeManagement.Core.DTOs.Reports;
 using CafeManagement.Core.Models;
+using CafeManagement.Core.Utils;
 
 namespace CafeManagement.Api.Services.Reports;
 
@@ -63,7 +65,7 @@ public class ReportService : IReportService
             .Include(o => o.Payments)
             .Include(o => o.Refunds)
             .Include(o => o.Branch)
-            .Where(o => o.OrderStatus == "PAID" || o.OrderStatus == "PREPARING" || o.OrderStatus == "READY" || o.OrderStatus == "SERVED" || o.OrderStatus == "PARTIALLY_REFUNDED" || o.OrderStatus == "REFUNDED");
+            .Where(o => OrderStatuses.RevenueEligibleStatuses.Contains(o.OrderStatus));
 
         if (branchId.HasValue && branchId.Value > 0)
         {
@@ -78,24 +80,27 @@ public class ReportService : IReportService
             if (f > t) (f, t) = (t, f);
             if ((t - f).TotalDays > 90) f = t.AddDays(-90);
 
-            var startUtc = f.AddHours(-7);
-            var endUtc = t.AddDays(1).AddHours(-7);
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(f, t);
             query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
         }
         else if (dateFilter == "TODAY")
         {
-            var todayStart = DateTime.UtcNow.Date;
-            query = query.Where(o => o.CreatedAt >= todayStart);
+            var todayVn = VietnamTimeHelper.TodayVietnam();
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(todayVn, todayVn);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
         }
         else if (dateFilter == "WEEK")
         {
-            var weekStart = DateTime.UtcNow.Date.AddDays(-7);
-            query = query.Where(o => o.CreatedAt >= weekStart);
+            var todayVn = VietnamTimeHelper.TodayVietnam();
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(todayVn.AddDays(-6), todayVn);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
         }
         else if (dateFilter == "MONTH")
         {
-            var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-            query = query.Where(o => o.CreatedAt >= monthStart);
+            var todayVn = VietnamTimeHelper.TodayVietnam();
+            var monthStartVn = new DateTime(todayVn.Year, todayVn.Month, 1);
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(monthStartVn, todayVn);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
         }
 
         var orders = await query.OrderByDescending(o => o.CreatedAt).ToListAsync();
@@ -182,7 +187,7 @@ public class ReportService : IReportService
 
         // 2. TÍNH TOÁN BIỂU ĐỒ DOANH THU CÁC NGÀY (DAILY SALES)
         var weeklyStats = new List<DailyRevenueStatDto>();
-        var localToday = DateTime.UtcNow.AddHours(7).Date;
+        var localToday = VietnamTimeHelper.TodayVietnam();
 
         DateTime rangeStart;
         DateTime rangeEnd;
@@ -200,15 +205,15 @@ public class ReportService : IReportService
             rangeStart = localToday.AddDays(-(days - 1));
         }
 
-        var startQueryUtc = rangeStart.AddHours(-7);
-        var endQueryUtc = rangeEnd.AddDays(1).AddHours(-7);
+        var (startQueryUtc, endQueryUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(rangeStart, rangeEnd);
 
         var weeklyOrdersQuery = _db.Orders
             .AsNoTracking()
             .Include(o => o.Items)
                 .ThenInclude(i => i.Variant)
                     .ThenInclude(v => v!.Product)
-            .Where(o => o.OrderStatus == "PAID" || o.OrderStatus == "PREPARING" || o.OrderStatus == "READY" || o.OrderStatus == "SERVED" || o.OrderStatus == "PARTIALLY_REFUNDED" || o.OrderStatus == "REFUNDED")
+            .Include(o => o.Refunds)
+            .Where(o => OrderStatuses.RevenueEligibleStatuses.Contains(o.OrderStatus))
             .Where(o => o.CreatedAt >= startQueryUtc && o.CreatedAt < endQueryUtc);
 
         if (branchId.HasValue && branchId.Value > 0)
@@ -220,9 +225,14 @@ public class ReportService : IReportService
 
         for (var targetDate = rangeStart; targetDate <= rangeEnd; targetDate = targetDate.AddDays(1))
         {
-            var dayOrders = weeklyOrders.Where(o => o.CreatedAt.AddHours(7).Date == targetDate).ToList();
+            var dayOrders = weeklyOrders.Where(o => VietnamTimeHelper.ToVietnamTime(o.CreatedAt).Date == targetDate).ToList();
 
-            decimal dayRev = dayOrders.Sum(o => o.FinalAmount);
+            decimal dayGross = dayOrders.Sum(o => o.FinalAmount);
+            decimal dayRefunds = dayOrders
+                .SelectMany(o => o.Refunds)
+                .Where(r => r.Status == "COMPLETED")
+                .Sum(r => r.RefundAmount);
+            decimal dayRev = Math.Max(0, dayGross - dayRefunds);
             int dayOrdersCount = dayOrders.Count;
             int dayCups = dayOrders.Sum(o => o.Items.Sum(x => x.Quantity));
 
@@ -325,16 +335,21 @@ public class ReportService : IReportService
 
         for (int h = 6; h <= 23; h++)
         {
-            var inHour = sourceOrders.Where(o => o.CreatedAt.AddHours(7).Hour == h).ToList();
+            var inHour = sourceOrders.Where(o => VietnamTimeHelper.ToVietnamTime(o.CreatedAt).Hour == h).ToList();
             int cups = inHour.Sum(o => o.Items.Sum(i => i.Quantity));
             if (cups > maxCupsInHour) maxCupsInHour = cups;
         }
 
         for (int h = 6; h <= 23; h++)
         {
-            var inHour = sourceOrders.Where(o => o.CreatedAt.AddHours(7).Hour == h).ToList();
+            var inHour = sourceOrders.Where(o => VietnamTimeHelper.ToVietnamTime(o.CreatedAt).Hour == h).ToList();
             int cups = inHour.Sum(o => o.Items.Sum(i => i.Quantity));
-            decimal rev = inHour.Sum(o => o.FinalAmount);
+            decimal hourGross = inHour.Sum(o => o.FinalAmount);
+            decimal hourRefunds = inHour
+                .SelectMany(o => o.Refunds)
+                .Where(r => r.Status == "COMPLETED")
+                .Sum(r => r.RefundAmount);
+            decimal rev = Math.Max(0, hourGross - hourRefunds);
             int count = inHour.Count;
 
             double intensity = maxCupsInHour > 0 ? (double)cups / maxCupsInHour : 0;
@@ -389,10 +404,12 @@ public class ReportService : IReportService
         if (days < 1) days = 14;
         if (days > 90) days = 90;
 
-        DateTime end = toDate ?? DateTime.UtcNow;
-        DateTime start = fromDate ?? end.AddDays(-days);
+        DateTime endVnDate = toDate.HasValue ? toDate.Value.Date : VietnamTimeHelper.TodayVietnam();
+        DateTime startVnDate = fromDate.HasValue ? fromDate.Value.Date : endVnDate.AddDays(-(days - 1));
+        if (startVnDate > endVnDate) (startVnDate, endVnDate) = (endVnDate, startVnDate);
 
-        int daysAnalyzed = Math.Max(1, (int)(end.Date - start.Date).TotalDays + 1);
+        int daysAnalyzed = Math.Max(1, (int)(endVnDate - startVnDate).TotalDays + 1);
+        var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(startVnDate, endVnDate);
 
         // Lấy tên chi nhánh
         string branchName = "Tất cả chi nhánh";
@@ -405,7 +422,7 @@ public class ReportService : IReportService
         var query = _db.Orders
             .AsNoTracking()
             .Include(o => o.Items)
-            .Where(o => o.CreatedAt >= start && o.CreatedAt <= end && o.OrderStatus != "CANCELLED");
+            .Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc && o.OrderStatus != OrderStatuses.Cancelled);
 
         if (branchId.HasValue && branchId.Value > 0)
         {
@@ -414,26 +431,34 @@ public class ReportService : IReportService
 
         var orders = await query.ToListAsync();
 
-        // Lọc theo Ngày thường (T2-T6) hoặc Cuối tuần (T7, CN) nếu có chọn
+        // Lọc theo Ngày thường (T2-T6) hoặc Cuối tuần (T7, CN) theo múi giờ Việt Nam
         if (dayType.Equals("WEEKDAY", StringComparison.OrdinalIgnoreCase))
         {
-            orders = orders.Where(o => o.CreatedAt.DayOfWeek != DayOfWeek.Saturday && o.CreatedAt.DayOfWeek != DayOfWeek.Sunday).ToList();
+            orders = orders.Where(o =>
+            {
+                var dow = VietnamTimeHelper.ToVietnamTime(o.CreatedAt).DayOfWeek;
+                return dow != DayOfWeek.Saturday && dow != DayOfWeek.Sunday;
+            }).ToList();
         }
         else if (dayType.Equals("WEEKEND", StringComparison.OrdinalIgnoreCase))
         {
-            orders = orders.Where(o => o.CreatedAt.DayOfWeek == DayOfWeek.Saturday || o.CreatedAt.DayOfWeek == DayOfWeek.Sunday).ToList();
+            orders = orders.Where(o =>
+            {
+                var dow = VietnamTimeHelper.ToVietnamTime(o.CreatedAt).DayOfWeek;
+                return dow == DayOfWeek.Saturday || dow == DayOfWeek.Sunday;
+            }).ToList();
         }
 
         int totalOrders = orders.Count;
         decimal totalRevenue = orders.Sum(o => o.FinalAmount);
 
-        // Gom nhóm theo 24 giờ
+        // Gom nhóm theo 24 giờ theo múi giờ Việt Nam
         var hourlyList = new List<HourlyStaffingTrafficDto>();
         double maxOrdersFound = 0;
 
         for (int h = 0; h < 24; h++)
         {
-            var inHour = orders.Where(o => o.CreatedAt.Hour == h).ToList();
+            var inHour = orders.Where(o => VietnamTimeHelper.ToVietnamTime(o.CreatedAt).Hour == h).ToList();
             int count = inHour.Count;
             double avgOrders = Math.Round((double)count / daysAnalyzed, 1);
             int cups = inHour.SelectMany(o => o.Items).Sum(i => i.Quantity);
@@ -662,8 +687,8 @@ public class ReportService : IReportService
             BranchId = branchId ?? 0,
             BranchName = branchName,
             DaysAnalyzed = daysAnalyzed,
-            FromDate = start,
-            ToDate = end,
+            FromDate = startVnDate,
+            ToDate = endVnDate,
             TotalOrdersAnalyzed = totalOrders,
             TotalRevenueAnalyzed = totalRevenue,
             OverallAvgOrdersPerHour = Math.Round(overallAvg, 1),

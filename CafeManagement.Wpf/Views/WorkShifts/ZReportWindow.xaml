@@ -16,7 +16,7 @@
                 <DropShadowEffect BlurRadius="10" Direction="-90" RenderingBias="Quality" ShadowDepth="2" Opacity="0.3"/>
             </Border.Effect>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+                <StackPanel x:Name="ZReportPrintArea">
                     <!-- Header cửa hàng -->
                     <TextBlock Text="☕ CAFE CHAIN SYSTEM" FontWeight="Bold" FontSize="18" HorizontalAlignment="Center" Foreground="#1A202C"/>
                     <TextBlock x:Name="TxtBranchName" Text="Chi nhánh Quận 1 (BR01) - 123 Lê Lợi, Q1" FontSize="11" Foreground="#4A5568" HorizontalAlignment="Center" Margin="0,2,0,0"/>

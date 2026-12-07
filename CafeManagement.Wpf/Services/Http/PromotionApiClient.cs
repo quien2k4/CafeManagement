@@ -46,7 +46,7 @@ public class PromotionApiClient
 
     public async Task<Promotion?> UpdatePromotionAsync(int id, PromotionCreateUpdateRequest req)
     {
-        var dto = await _api.PostAsync<PromotionCreateUpdateRequest, PromotionDto>($"/api/promotions/{id}", req);
+        var dto = await _api.PutAsync<PromotionCreateUpdateRequest, PromotionDto>($"/api/promotions/{id}", req);
         return dto == null ? null : MapToPromotion(dto);
     }
 
@@ -54,7 +54,7 @@ public class PromotionApiClient
     {
         try
         {
-            return await _api.PostAsync($"/api/promotions/{id}/toggle-active", new { });
+            return await _api.PatchAsync($"/api/promotions/{id}/toggle-active", new { });
         }
         catch
         {

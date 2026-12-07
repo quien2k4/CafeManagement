@@ -258,8 +258,23 @@ public class InventoryService : IInventoryService
 
     public async Task<bool> CancelReceiptAsync(long transactionId)
     {
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
         var item = await _db.InventoryTransactions.FindAsync(transactionId);
         if (item == null || item.TransactionType != "GOODS_RECEIPT" || item.QuantityChange <= 0)
+        {
+            return false;
+        }
+
+        string cancelRefId = $"HUY_{item.ReferenceId}";
+        bool alreadyCancelled = (!string.IsNullOrEmpty(item.Note) && item.Note.StartsWith("[ĐÃ HỦY]", StringComparison.OrdinalIgnoreCase)) ||
+            await _db.InventoryTransactions.AnyAsync(t =>
+                t.BranchId == item.BranchId &&
+                t.IngredientId == item.IngredientId &&
+                t.TransactionType == "RECEIPT_CANCELLED" &&
+                t.ReferenceId == cancelRefId);
+
+        if (alreadyCancelled)
         {
             return false;
         }
@@ -275,6 +290,11 @@ public class InventoryService : IInventoryService
             stock.UpdatedAt = DateTime.UtcNow;
         }
 
+        // Đánh dấu bản ghi gốc đã hủy (giới hạn 255 ký tự)
+        string markedNote = string.IsNullOrWhiteSpace(item.Note) ? "[ĐÃ HỦY]" : $"[ĐÃ HỦY] {item.Note}";
+        item.Note = markedNote.Length > 255 ? markedNote[..255] : markedNote;
+
+        string cancelNote = $"[HỦY PHIẾU #{item.ReferenceId}] Thu hồi do nhập sai: -{item.QuantityChange:N1} {stock?.Ingredient?.BaseUom}";
         _db.InventoryTransactions.Add(new InventoryTransaction
         {
             BranchId = item.BranchId,
@@ -283,12 +303,13 @@ public class InventoryService : IInventoryService
             QuantityChange = -item.QuantityChange,
             BalanceAfter = stock?.QuantityOnHand ?? 0,
             ReferenceType = "CANCEL_RECEIPT",
-            ReferenceId = $"HUY_{item.ReferenceId}",
-            Note = $"[HỦY PHIẾU #{item.ReferenceId}] Thu hồi do nhập sai: -{item.QuantityChange:N1} {stock?.Ingredient?.BaseUom}",
+            ReferenceId = cancelRefId.Length > 50 ? cancelRefId[..50] : cancelRefId,
+            Note = cancelNote.Length > 255 ? cancelNote[..255] : cancelNote,
             CreatedAt = DateTime.UtcNow
         });
 
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
         return true;
     }
 

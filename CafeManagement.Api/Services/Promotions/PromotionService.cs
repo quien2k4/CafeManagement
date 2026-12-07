@@ -31,9 +31,15 @@ public class PromotionService : IPromotionService
     public async Task<PromotionDto?> GetPromotionByCodeAsync(string code)
     {
         string c = code.Trim().ToUpperInvariant();
+        var now = DateTime.UtcNow;
         var promo = await _db.Promotions
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.PromotionCode.ToUpper() == c && p.IsActive);
+            .FirstOrDefaultAsync(p =>
+                p.PromotionCode.ToUpper() == c &&
+                p.IsActive &&
+                p.StartDate <= now &&
+                p.EndDate >= now &&
+                (!p.UsageLimit.HasValue || p.UsedCount < p.UsageLimit.Value));
 
         return promo == null ? null : MapToDto(promo);
     }

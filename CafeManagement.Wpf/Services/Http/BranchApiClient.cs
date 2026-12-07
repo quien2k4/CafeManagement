@@ -50,7 +50,7 @@ public class BranchApiClient
     {
         try
         {
-            return await _api.PostAsync($"/api/branches/{id}/toggle-active", new { });
+            return await _api.PatchAsync($"/api/branches/{id}/toggle-active", new { });
         }
         catch
         {

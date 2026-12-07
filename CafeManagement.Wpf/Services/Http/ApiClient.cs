@@ -142,6 +142,42 @@ public class ApiClient
         }
     }
 
+    public async Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest data)
+    {
+        try
+        {
+            var response = await _http.PatchAsJsonAsync(endpoint, data, _jsonOptions);
+            if (!response.IsSuccessStatusCode)
+            {
+                string error = await response.Content.ReadAsStringAsync();
+                throw new HttpRequestException(ParseErrorMessage(error, response.StatusCode.ToString()), null, response.StatusCode);
+            }
+            return await response.Content.ReadFromJsonAsync<TResponse>(_jsonOptions);
+        }
+        catch (Exception ex) when (ex is not HttpRequestException)
+        {
+            throw new HttpRequestException($"Không thể kết nối đến máy chủ API ({_http.BaseAddress}): {ex.Message}", ex);
+        }
+    }
+
+    public async Task<bool> PatchAsync<TRequest>(string endpoint, TRequest data)
+    {
+        try
+        {
+            var response = await _http.PatchAsJsonAsync(endpoint, data, _jsonOptions);
+            if (!response.IsSuccessStatusCode)
+            {
+                string error = await response.Content.ReadAsStringAsync();
+                throw new HttpRequestException(ParseErrorMessage(error, response.StatusCode.ToString()), null, response.StatusCode);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is not HttpRequestException)
+        {
+            throw new HttpRequestException($"Không thể kết nối đến máy chủ API ({_http.BaseAddress}): {ex.Message}", ex);
+        }
+    }
+
     public async Task<bool> DeleteAsync(string endpoint)
     {
         try

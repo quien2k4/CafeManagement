@@ -26,7 +26,7 @@ public class PromotionsController : ControllerBase
     public async Task<ActionResult<PromotionDto>> GetPromotionByCode(string code)
     {
         var promo = await _promotionService.GetPromotionByCodeAsync(code);
-        if (promo == null) return NotFound(new { message = $"Mã khuyến mãi '{code}' không tồn tại hoặc đã hết hạn!" });
+        if (promo == null) return NotFound(new { message = $"Mã khuyến mãi '{code}' không tồn tại, đã hết hạn hoặc đã hết lượt sử dụng!" });
         return Ok(promo);
     }
 

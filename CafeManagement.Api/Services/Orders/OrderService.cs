@@ -20,9 +20,57 @@ public class OrderService : IOrderService
 
     public async Task<OrderDto> CreateOrderAsync(CreateOrderRequest req)
     {
-        if (req.Items.Count == 0)
+        if (req.Items == null || req.Items.Count == 0)
         {
             throw new InvalidOperationException("Đơn hàng không có món nào để thanh toán!");
+        }
+
+        if (req.SubTotal < 0 || req.DiscountAmount < 0 || req.FinalAmount < 0)
+        {
+            throw new InvalidOperationException("Giá trị tiền của đơn hàng (tạm tính, giảm giá, thành tiền) không được âm!");
+        }
+
+        if (req.CustomerPointsUsed < 0 || req.CustomerGivenAmount < 0)
+        {
+            throw new InvalidOperationException("Điểm sử dụng hoặc tiền khách đưa không được âm!");
+        }
+
+        if (req.Items.Any(i => i.Quantity <= 0 || i.UnitPrice < 0))
+        {
+            throw new InvalidOperationException("Số lượng món phải lớn hơn 0 và đơn giá không được âm!");
+        }
+
+        if (req.Items.Any(i => i.Toppings != null && i.Toppings.Any(t => t.Quantity <= 0 || t.UnitPrice < 0)))
+        {
+            throw new InvalidOperationException("Số lượng topping phải lớn hơn 0 và đơn giá không được âm!");
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        string? validatedPromoCode = null;
+        Promotion? dbPromo = null;
+        if (!string.IsNullOrWhiteSpace(req.PromotionCode))
+        {
+            string promoCode = req.PromotionCode.Trim().ToUpperInvariant();
+            var now = DateTime.UtcNow;
+            dbPromo = await _db.Promotions.FirstOrDefaultAsync(p => p.PromotionCode.ToUpper() == promoCode);
+
+            if (dbPromo == null || !dbPromo.IsActive || now < dbPromo.StartDate || now > dbPromo.EndDate)
+            {
+                throw new InvalidOperationException($"Mã khuyến mãi '{promoCode}' không tồn tại, đã hết hạn hoặc tạm ngưng áp dụng!");
+            }
+
+            if (dbPromo.UsageLimit.HasValue && dbPromo.UsedCount >= dbPromo.UsageLimit.Value)
+            {
+                throw new InvalidOperationException($"Mã khuyến mãi '{promoCode}' đã hết lượt sử dụng!");
+            }
+
+            if (req.SubTotal < dbPromo.MinOrderAmount)
+            {
+                throw new InvalidOperationException($"Đơn hàng chưa đạt giá trị tối thiểu ({dbPromo.MinOrderAmount:N0} đ) để áp dụng mã '{promoCode}'!");
+            }
+
+            validatedPromoCode = dbPromo.PromotionCode;
         }
 
         string orderNumber = GenerateOrderNumber();
@@ -35,7 +83,7 @@ public class OrderService : IOrderService
             BranchId = branchId,
             CashierUserId = cashierId,
             CustomerId = req.CustomerId,
-            PromotionCode = req.PromotionCode,
+            PromotionCode = validatedPromoCode,
             PointsUsed = req.CustomerPointsUsed,
             OrderType = req.OrderType ?? "TAKE_AWAY",
             OrderStatus = "PAID",
@@ -60,14 +108,17 @@ public class OrderService : IOrderService
                 ItemStatus = "QUEUED"
             };
 
-            foreach (var top in cart.Toppings)
+            if (cart.Toppings != null)
             {
-                orderItem.Toppings.Add(new OrderItemTopping
+                foreach (var top in cart.Toppings)
                 {
-                    ToppingId = top.ToppingId,
-                    Quantity = top.Quantity,
-                    UnitPrice = top.UnitPrice
-                });
+                    orderItem.Toppings.Add(new OrderItemTopping
+                    {
+                        ToppingId = top.ToppingId,
+                        Quantity = top.Quantity,
+                        UnitPrice = top.UnitPrice
+                    });
+                }
             }
 
             order.Items.Add(orderItem);
@@ -157,19 +208,16 @@ public class OrderService : IOrderService
         }
 
         // 5. Cập nhật lượt sử dụng Voucher
-        if (!string.IsNullOrWhiteSpace(req.PromotionCode))
+        if (dbPromo != null)
         {
-            var dbPromo = await _db.Promotions.FirstOrDefaultAsync(p => p.PromotionCode == req.PromotionCode);
-            if (dbPromo != null)
-            {
-                dbPromo.UsedCount++;
-            }
+            dbPromo.UsedCount++;
         }
 
         // 6. Tự động trừ tồn kho nguyên liệu theo định mức công thức
         await DeductInventoryForOrderAsync(order, branchId);
 
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         var createdDto = await GetOrderByIdAsync(order.OrderId);
         return createdDto ?? new OrderDto
@@ -307,7 +355,7 @@ public class OrderService : IOrderService
         };
     }
 
-    private async Task DeductInventoryForOrderAsync(Order order, int branchId)
+    public async Task DeductInventoryForOrderAsync(Order order, int branchId)
     {
         try
         {

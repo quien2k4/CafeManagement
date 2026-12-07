@@ -55,8 +55,8 @@ public class InventoryTransactionItemViewModel
         : $"{QuantityChange:N1} {BaseUom}";
 
     public bool IsIncrease => QuantityChange > 0;
-    public bool CanCancel => TransactionType == "GOODS_RECEIPT" && QuantityChange > 0;
-    public bool IsCancelled => TransactionType == "RECEIPT_CANCELLED";
+    public bool CanCancel => TransactionType == "GOODS_RECEIPT" && QuantityChange > 0 && !(Note?.StartsWith("[ĐÃ HỦY]", StringComparison.OrdinalIgnoreCase) ?? false);
+    public bool IsCancelled => TransactionType == "RECEIPT_CANCELLED" || (Note?.StartsWith("[ĐÃ HỦY]", StringComparison.OrdinalIgnoreCase) ?? false);
 
     public string TransactionTypeBadge => TransactionType switch
     {

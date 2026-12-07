@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using CafeManagement.Core.Models;
 
@@ -6,9 +7,12 @@ namespace CafeManagement.Wpf.Views.WorkShifts;
 
 public partial class ZReportWindow : Window
 {
+    private readonly string _shiftCode;
+
     public ZReportWindow(WorkShift shift, string branchName)
     {
         InitializeComponent();
+        _shiftCode = shift.ShiftCode;
 
         TxtBranchName.Text = branchName;
         TxtShiftCode.Text = shift.ShiftCode;
@@ -55,7 +59,19 @@ public partial class ZReportWindow : Window
 
     private void Print_Click(object sender, RoutedEventArgs e)
     {
-        MessageBox.Show("⚡ Đã gửi lệnh in Phiếu Kết Toán Ca (Z-Report) thành công đến máy in hóa đơn nhiệt!", "In Báo Cáo", MessageBoxButton.OK, MessageBoxImage.Information);
+        try
+        {
+            var printDlg = new PrintDialog();
+            if (printDlg.ShowDialog() == true)
+            {
+                printDlg.PrintVisual(ZReportPrintArea, $"ZReport_{_shiftCode}");
+                MessageBox.Show("Đã gửi lệnh in Phiếu Kết Toán Ca (Z-Report) thành công!", "In Báo Cáo", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi khi in Phiếu Kết Toán Ca: {ex.Message}", "Lỗi In Ấn", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

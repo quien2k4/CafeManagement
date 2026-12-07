@@ -17,6 +17,10 @@ public class OfflineSyncManager
 
     public bool IsOnline { get; private set; } = true;
     public int PendingSyncCount => _storage.GetPendingCount();
+    public int ConflictCount => _storage.GetConflictCount();
+
+    public List<OfflineOrderRecord> GetAllQueueOrders() => _storage.GetPendingOrders();
+    public List<OfflineOrderRecord> GetConflictOrders() => _storage.GetConflictOrders();
 
     public event Action<bool>? ConnectionStatusChanged;
     public event Action<int>? PendingCountChanged;
@@ -98,7 +102,7 @@ public class OfflineSyncManager
     /// <summary>
     /// Kích hoạt tiến trình đồng bộ các đơn đang chờ
     /// </summary>
-    public async Task TriggerSyncAsync()
+    public async Task TriggerSyncAsync(bool includeConflicts = false)
     {
         if (_isSyncing) return;
         _isSyncing = true;
@@ -106,7 +110,7 @@ public class OfflineSyncManager
         try
         {
             var pendingOrders = _storage.GetPendingOrders()
-                .Where(o => o.SyncStatus == "PENDING" || o.SyncStatus == "FAILED")
+                .Where(o => o.SyncStatus == "PENDING" || o.SyncStatus == "FAILED" || (includeConflicts && o.SyncStatus == "CONFLICT"))
                 .ToList();
 
             if (pendingOrders.Count == 0) return;
@@ -128,7 +132,7 @@ public class OfflineSyncManager
                     }
                     else if (res.Status == "CONFLICT" && res.ConflictDetail != null)
                     {
-                        _storage.UpdateOrderSyncStatus(res.LocalId, "CONFLICT", res.Message, res.ServerOrderId, res.ServerOrderNumber);
+                        _storage.UpdateOrderSyncStatus(res.LocalId, "CONFLICT", res.Message, res.ServerOrderId, res.ServerOrderNumber, res.ConflictDetail);
                         ConflictDetected?.Invoke(res.ConflictDetail);
                     }
                     else if (res.Status == "ERROR")

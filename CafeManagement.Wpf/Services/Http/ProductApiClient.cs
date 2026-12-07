@@ -134,7 +134,7 @@ public class ProductApiClient
 
     public async Task<Product?> UpdateProductAsync(int id, ProductUpdateRequest req)
     {
-        var response = await _api.PostAsync<ProductUpdateRequest, ProductDto>($"/api/products/{id}", req);
+        var response = await _api.PutAsync<ProductUpdateRequest, ProductDto>($"/api/products/{id}", req);
         return response == null ? null : MapDtoToProduct(response);
     }
 
@@ -142,7 +142,7 @@ public class ProductApiClient
     {
         try
         {
-            return await _api.PostAsync($"/api/products/{id}/toggle-active", new { });
+            return await _api.PatchAsync($"/api/products/{id}/toggle-active", new { });
         }
         catch
         {

@@ -69,6 +69,16 @@ public class OfflineStorageService
         return GetPendingOrders().Count(o => o.SyncStatus == "PENDING" || o.SyncStatus == "CONFLICT" || o.SyncStatus == "FAILED");
     }
 
+    public int GetConflictCount()
+    {
+        return GetPendingOrders().Count(o => o.SyncStatus == "CONFLICT");
+    }
+
+    public List<OfflineOrderRecord> GetConflictOrders()
+    {
+        return GetPendingOrders().Where(o => o.SyncStatus == "CONFLICT").ToList();
+    }
+
     public void SavePendingOrder(OfflineOrderRecord order)
     {
         lock (_lock)
@@ -92,7 +102,7 @@ public class OfflineStorageService
         }
     }
 
-    public void UpdateOrderSyncStatus(string localId, string status, string? error = null, long? serverOrderId = null, string? serverOrderNumber = null)
+    public void UpdateOrderSyncStatus(string localId, string status, string? error = null, long? serverOrderId = null, string? serverOrderNumber = null, SyncConflictDetailDto? conflictDetail = null)
     {
         lock (_lock)
         {
@@ -107,6 +117,7 @@ public class OfflineStorageService
                     item.LastSyncAttempt = DateTime.UtcNow;
                     if (serverOrderId.HasValue) item.ServerOrderId = serverOrderId;
                     if (!string.IsNullOrEmpty(serverOrderNumber)) item.ServerOrderNumber = serverOrderNumber;
+                    if (conflictDetail != null) item.ConflictDetail = conflictDetail;
 
                     string json = JsonSerializer.Serialize(list, _jsonOptions);
                     File.WriteAllText(_pendingOrdersFile, json);

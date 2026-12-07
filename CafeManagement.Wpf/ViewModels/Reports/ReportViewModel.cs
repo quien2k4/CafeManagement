@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CafeManagement.Core.Common.Constants;
 
 namespace CafeManagement.Wpf.ViewModels.Reports;
 
@@ -37,27 +38,28 @@ public class OrderReportItemViewModel
 
     public string StatusText => OrderStatus switch
     {
-        "REFUNDED" => "Đã hoàn tiền",
-        "PARTIALLY_REFUNDED" => $"Hoàn 1 phần ({RefundedAmount:N0} đ)",
-        "CANCELLED" => "Đã hủy đơn",
+        OrderStatuses.Refunded => "Đã hoàn tiền",
+        OrderStatuses.PartiallyRefunded => $"Hoàn 1 phần ({RefundedAmount:N0} đ)",
+        OrderStatuses.Cancelled => "Đã hủy đơn",
+        OrderStatuses.Completed => "Hoàn tất (Đã giao)",
         _ => "Đã thanh toán"
     };
 
     public string StatusColor => OrderStatus switch
     {
-        "REFUNDED" => "#E74C3C",
-        "PARTIALLY_REFUNDED" => "#E67E22",
-        "CANCELLED" => "#95A5A6",
+        OrderStatuses.Refunded => "#E74C3C",
+        OrderStatuses.PartiallyRefunded => "#E67E22",
+        OrderStatuses.Cancelled => "#95A5A6",
         _ => "#27AE60"
     };
 
     public string StatusBadgeBackground => OrderStatus switch
     {
-        "REFUNDED" => "#FDEDEC",
-        "PARTIALLY_REFUNDED" => "#FDF2E9",
-        "CANCELLED" => "#F2F4F4",
+        OrderStatuses.Refunded => "#FDEDEC",
+        OrderStatuses.PartiallyRefunded => "#FDF2E9",
+        OrderStatuses.Cancelled => "#F2F4F4",
         _ => "#EAFAF1"
     };
 
-    public bool CanRefund => OrderStatus != "REFUNDED" && OrderStatus != "CANCELLED" && RemainingRefundableAmount > 0;
+    public bool CanRefund => OrderStatus != OrderStatuses.Refunded && OrderStatus != OrderStatuses.Cancelled && RemainingRefundableAmount > 0;
 }

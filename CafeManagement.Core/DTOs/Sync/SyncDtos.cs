@@ -22,6 +22,7 @@ public class OfflineOrderRecord
 
     public long? ServerOrderId { get; set; }
     public string? ServerOrderNumber { get; set; }
+    public SyncConflictDetailDto? ConflictDetail { get; set; }
 }
 
 /// <summary>

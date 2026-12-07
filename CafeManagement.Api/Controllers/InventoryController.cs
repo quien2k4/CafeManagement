@@ -102,7 +102,7 @@ public class InventoryController : ControllerBase
     public async Task<ActionResult<bool>> CancelReceipt(long id)
     {
         var result = await _inventoryService.CancelReceiptAsync(id);
-        if (!result) return BadRequest("Không thể hủy phiếu nhập kho này!");
+        if (!result) return BadRequest(new { message = "Phiếu nhập kho này đã được hủy trước đó hoặc không hợp lệ!" });
         return Ok(result);
     }
 
