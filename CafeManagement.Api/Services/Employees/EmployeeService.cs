@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using CafeManagement.Api.Data;
 using CafeManagement.Api.Services.Authentication;
 using CafeManagement.Api.Services.Interfaces;
+using CafeManagement.Core.Common.Constants;
 using CafeManagement.Core.DTOs.Employees;
 using CafeManagement.Core.Models;
 
@@ -62,9 +63,16 @@ public class EmployeeService : IEmployeeService
         return list;
     }
 
-    public async Task<List<RoleDto>> GetRolesAsync()
+    public async Task<List<RoleDto>> GetRolesAsync(int? actorUserId = null)
     {
         var roles = await _db.Roles.AsNoTracking().OrderBy(r => r.RoleId).ToListAsync();
+
+        if (actorUserId.HasValue && actorUserId.Value > 0)
+        {
+            var actor = await ResolveActorAuthorityAsync(actorUserId.Value);
+            roles = roles.Where(r => RoleHierarchy.CanAssignRole(actor.RoleCode, r.RoleCode)).ToList();
+        }
+
         return roles.Select(r => new RoleDto
         {
             RoleId = r.RoleId,
@@ -75,6 +83,28 @@ public class EmployeeService : IEmployeeService
 
     public async Task<EmployeeDto> CreateEmployeeAsync(EmployeeCreateRequest req)
     {
+        var targetRole = await _db.Roles.FindAsync(req.RoleId);
+        if (targetRole == null)
+        {
+            throw new InvalidOperationException("Vai trò được chọn không tồn tại!");
+        }
+
+        if (req.ActorUserId.HasValue && req.ActorUserId.Value > 0)
+        {
+            var actor = await ResolveActorAuthorityAsync(req.ActorUserId.Value);
+            if (!RoleHierarchy.CanAssignRole(actor.RoleCode, targetRole.RoleCode))
+            {
+                throw new UnauthorizedAccessException($"Vai trò '{actor.RoleCode}' không có quyền tạo tài khoản với vai trò '{targetRole.RoleName}'!");
+            }
+
+            if (!RoleHierarchy.IsOwnerOrAdmin(actor.RoleCode) &&
+                actor.BranchId.HasValue && actor.BranchId.Value > 0 &&
+                req.BranchId != actor.BranchId.Value)
+            {
+                throw new UnauthorizedAccessException("Quản lý chi nhánh chỉ được thêm nhân viên vào đúng chi nhánh mình phụ trách!");
+            }
+        }
+
         string username = req.Username.Trim().ToLower();
         if (await _db.UserAccounts.AnyAsync(u => u.Username.ToLower() == username))
         {
@@ -120,7 +150,6 @@ public class EmployeeService : IEmployeeService
         _db.UserRoleBranchAssignments.Add(assignment);
         await _db.SaveChangesAsync();
 
-        var role = await _db.Roles.FindAsync(req.RoleId);
         var branch = await _db.Branches.FindAsync(req.BranchId);
 
         return new EmployeeDto
@@ -136,8 +165,8 @@ public class EmployeeService : IEmployeeService
             UserId = user.UserId,
             Username = user.Username,
             RoleId = req.RoleId,
-            RoleCode = role?.RoleCode ?? string.Empty,
-            RoleName = role?.RoleName ?? string.Empty,
+            RoleCode = targetRole.RoleCode,
+            RoleName = targetRole.RoleName,
             BranchId = req.BranchId,
             BranchName = branch?.BranchName ?? string.Empty
         };
@@ -151,8 +180,40 @@ public class EmployeeService : IEmployeeService
             throw new KeyNotFoundException($"Không tìm thấy nhân viên ID {id}");
         }
 
+        var targetRole = await _db.Roles.FindAsync(req.RoleId);
+        if (targetRole == null)
+        {
+            throw new InvalidOperationException("Vai trò được chọn không tồn tại!");
+        }
+
         string username = req.Username.Trim().ToLower();
         var existingUser = await _db.UserAccounts.FirstOrDefaultAsync(u => u.EmployeeId == id);
+
+        if (req.ActorUserId.HasValue && req.ActorUserId.Value > 0)
+        {
+            var actor = await ResolveActorAuthorityAsync(req.ActorUserId.Value);
+
+            if (existingUser != null)
+            {
+                var currentTarget = await ResolveTargetAuthorityAsync(existingUser.UserId);
+                if (!RoleHierarchy.CanManageTargetEmployee(actor.RoleCode, actor.BranchId, currentTarget.RoleCode, currentTarget.BranchId))
+                {
+                    throw new UnauthorizedAccessException("Bạn không có quyền chỉnh sửa tài khoản có vai trò ngang cấp/cấp cao hơn hoặc thuộc chi nhánh khác!");
+                }
+            }
+
+            if (!RoleHierarchy.CanAssignRole(actor.RoleCode, targetRole.RoleCode))
+            {
+                throw new UnauthorizedAccessException($"Bạn không có quyền gán vai trò '{targetRole.RoleName}' cho nhân viên!");
+            }
+
+            if (!RoleHierarchy.IsOwnerOrAdmin(actor.RoleCode) &&
+                actor.BranchId.HasValue && actor.BranchId.Value > 0 &&
+                req.BranchId != actor.BranchId.Value)
+            {
+                throw new UnauthorizedAccessException("Quản lý chi nhánh không được chuyển nhân viên sang chi nhánh khác!");
+            }
+        }
 
         if (await _db.UserAccounts.AnyAsync(u => u.Username.ToLower() == username && (existingUser == null || u.UserId != existingUser.UserId)))
         {
@@ -205,7 +266,6 @@ public class EmployeeService : IEmployeeService
 
         await _db.SaveChangesAsync();
 
-        var role = await _db.Roles.FindAsync(req.RoleId);
         var branch = await _db.Branches.FindAsync(req.BranchId);
 
         return new EmployeeDto
@@ -221,21 +281,40 @@ public class EmployeeService : IEmployeeService
             UserId = existingUser.UserId,
             Username = existingUser.Username,
             RoleId = req.RoleId,
-            RoleCode = role?.RoleCode ?? string.Empty,
-            RoleName = role?.RoleName ?? string.Empty,
+            RoleCode = targetRole.RoleCode,
+            RoleName = targetRole.RoleName,
             BranchId = req.BranchId,
             BranchName = branch?.BranchName ?? string.Empty
         };
     }
 
-    public async Task<bool> ToggleStatusAsync(int employeeId)
+    public async Task<bool> ToggleStatusAsync(int employeeId, int? actorUserId = null)
     {
         var emp = await _db.Employees.FindAsync(employeeId);
         if (emp == null) return false;
 
+        var user = await _db.UserAccounts.FirstOrDefaultAsync(u => u.EmployeeId == employeeId);
+
+        if (actorUserId.HasValue && actorUserId.Value > 0)
+        {
+            if (user != null && user.UserId == actorUserId.Value)
+            {
+                throw new UnauthorizedAccessException("Bạn không thể tự khóa tài khoản đang đăng nhập của chính mình!");
+            }
+
+            var actor = await ResolveActorAuthorityAsync(actorUserId.Value);
+            if (user != null)
+            {
+                var target = await ResolveTargetAuthorityAsync(user.UserId);
+                if (!RoleHierarchy.CanManageTargetEmployee(actor.RoleCode, actor.BranchId, target.RoleCode, target.BranchId))
+                {
+                    throw new UnauthorizedAccessException("Bạn không có quyền khóa/mở tài khoản có vai trò ngang cấp/cấp cao hơn hoặc thuộc chi nhánh khác!");
+                }
+            }
+        }
+
         emp.Status = emp.Status == "ACTIVE" ? "INACTIVE" : "ACTIVE";
 
-        var user = await _db.UserAccounts.FirstOrDefaultAsync(u => u.EmployeeId == employeeId);
         if (user != null)
         {
             user.IsActive = emp.Status == "ACTIVE";
@@ -246,13 +325,68 @@ public class EmployeeService : IEmployeeService
         return true;
     }
 
-    public async Task<bool> ResetPasswordAsync(int userId, string newPassword)
+    public async Task<bool> ResetPasswordAsync(int userId, string newPassword, int? actorUserId = null)
     {
         var user = await _db.UserAccounts.FindAsync(userId);
         if (user == null) return false;
 
+        if (actorUserId.HasValue && actorUserId.Value > 0)
+        {
+            var actor = await ResolveActorAuthorityAsync(actorUserId.Value);
+            var target = await ResolveTargetAuthorityAsync(user.UserId);
+            if (!RoleHierarchy.CanManageTargetEmployee(actor.RoleCode, actor.BranchId, target.RoleCode, target.BranchId))
+            {
+                throw new UnauthorizedAccessException("Bạn không có quyền đặt lại mật khẩu cho tài khoản có vai trò ngang cấp/cấp cao hơn hoặc thuộc chi nhánh khác!");
+            }
+        }
+
         user.PasswordHash = AuthenticationService.HashMd5(newPassword);
         await _db.SaveChangesAsync();
         return true;
+    }
+
+    private async Task<(string RoleCode, int? BranchId)> ResolveActorAuthorityAsync(int actorUserId)
+    {
+        var user = await _db.UserAccounts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == actorUserId);
+
+        if (user == null || !user.IsActive || user.IsLocked)
+        {
+            throw new UnauthorizedAccessException("Tài khoản thực hiện thao tác không hợp lệ hoặc đang bị khóa!");
+        }
+
+        var assignments = await _db.UserRoleBranchAssignments
+            .AsNoTracking()
+            .Include(a => a.Role)
+            .Where(a => a.UserId == actorUserId && a.IsActive)
+            .ToListAsync();
+
+        var primary = assignments
+            .OrderByDescending(a => RoleHierarchy.GetRank(a.Role?.RoleCode))
+            .FirstOrDefault();
+
+        if (primary?.Role == null)
+        {
+            throw new UnauthorizedAccessException("Tài khoản không có phân quyền hợp lệ để thực hiện thao tác này!");
+        }
+
+        return (primary.Role.RoleCode, primary.BranchId);
+    }
+
+    private async Task<(string? RoleCode, int? BranchId)> ResolveTargetAuthorityAsync(int targetUserId)
+    {
+        var assignments = await _db.UserRoleBranchAssignments
+            .AsNoTracking()
+            .Include(a => a.Role)
+            .Where(a => a.UserId == targetUserId)
+            .ToListAsync();
+
+        var primary = assignments
+            .OrderByDescending(a => a.IsActive)
+            .ThenByDescending(a => RoleHierarchy.GetRank(a.Role?.RoleCode))
+            .FirstOrDefault();
+
+        return (primary?.Role?.RoleCode, primary?.BranchId);
     }
 }

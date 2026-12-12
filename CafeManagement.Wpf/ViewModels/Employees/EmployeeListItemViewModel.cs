@@ -19,6 +19,9 @@ public class EmployeeListItemViewModel
     public int? BranchId { get; set; }
     public string BranchName { get; set; } = string.Empty;
 
+    public bool CanManage { get; set; } = true;
+    public bool CanToggleStatus { get; set; } = true;
+
     public string StatusBadge => Status == "ACTIVE" ? "🟢 Đang làm việc" : "⏸ Đã nghỉ / Tạm ngưng";
     public string StatusColor => Status == "ACTIVE" ? "#27AE60" : "#E74C3C";
 

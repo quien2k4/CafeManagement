@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CafeManagement.Core.Common.Constants;
 using CafeManagement.Core.Models;
 using CafeManagement.Wpf.Views;
 using CafeManagement.Wpf.Views.Products;
@@ -117,6 +118,9 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanBrowseVouchers))]
     [NotifyPropertyChangedFor(nameof(CanAccessEmployee))]
     [NotifyPropertyChangedFor(nameof(CanAccessBranchManagement))]
+    [NotifyPropertyChangedFor(nameof(CanAccessSalesLog))]
+    [NotifyPropertyChangedFor(nameof(CanProcessRefund))]
+    [NotifyPropertyChangedFor(nameof(CanFilterSalesLogAllBranches))]
     private UserSession _currentSession = new();
 
     public bool CanAccessPos => CurrentSession.CanAccessPos;
@@ -128,6 +132,9 @@ public partial class MainViewModel : ObservableObject
     public bool CanBrowseVouchers => CurrentSession.IsOwnerOrAdmin || CurrentSession.RoleCode == "BRANCH_MANAGER";
     public bool CanAccessEmployee => CurrentSession.IsOwnerOrAdmin || CurrentSession.RoleCode == "BRANCH_MANAGER";
     public bool CanAccessBranchManagement => CurrentSession.IsOwnerOrAdmin;
+    public bool CanAccessSalesLog => CurrentSession.CanAccessPos;
+    public bool CanProcessRefund => CurrentSession.IsOwnerOrAdmin || CurrentSession.RoleCode == RoleHierarchy.BranchManager;
+    public bool CanFilterSalesLogAllBranches => CurrentSession.IsOwnerOrAdmin;
 
     public event Action? RequestLogout;
 
@@ -137,15 +144,17 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsKdsView))]
     [NotifyPropertyChangedFor(nameof(IsInventoryView))]
     [NotifyPropertyChangedFor(nameof(IsReportView))]
+    [NotifyPropertyChangedFor(nameof(IsSalesLogView))]
     [NotifyPropertyChangedFor(nameof(IsProductView))]
     [NotifyPropertyChangedFor(nameof(IsCustomerView))]
     [NotifyPropertyChangedFor(nameof(IsEmployeeView))]
-    private string _currentView = "POS"; // "POS", "KDS", "INVENTORY", "PRODUCT", "REPORT", "CUSTOMER", "EMPLOYEE"
+    private string _currentView = "POS"; // "POS", "KDS", "SALES_LOG", "INVENTORY", "PRODUCT", "REPORT", "CUSTOMER", "EMPLOYEE"
 
     public bool IsPosView => CurrentView == "POS";
     public bool IsKdsView => CurrentView == "KDS";
     public bool IsInventoryView => CurrentView == "INVENTORY";
     public bool IsReportView => CurrentView == "REPORT";
+    public bool IsSalesLogView => CurrentView == "SALES_LOG";
     public bool IsProductView => CurrentView == "PRODUCT";
     public bool IsCustomerView => CurrentView == "CUSTOMER";
     public bool IsEmployeeView => CurrentView == "EMPLOYEE";
@@ -303,6 +312,52 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private int _lowStockCount = 0;
+
+    // 4B. DỮ LIỆU TRANG NHẬT KÝ BÁN HÀNG (SALES_LOG - ĐỘC LẬP, SIÊU NHẸ)
+    [ObservableProperty]
+    private ObservableCollection<OrderReportItemViewModel> _salesLogOrders = [];
+
+    private List<OrderReportItemViewModel> _allSalesLogOrders = [];
+
+    [ObservableProperty]
+    private string _salesLogDateFilter = "TODAY";
+
+    [ObservableProperty]
+    private string _salesLogDateFilterText = "Hôm nay";
+
+    [ObservableProperty]
+    private string _salesLogBranchFilter = "CURRENT";
+
+    [ObservableProperty]
+    private string _salesLogBranchFilterText = "Chi nhánh hiện tại";
+
+    [ObservableProperty]
+    private string _salesLogPaymentFilter = "ALL";
+
+    [ObservableProperty]
+    private string _salesLogStatusFilter = "ALL";
+
+    [ObservableProperty]
+    private string _salesLogSearchKeyword = string.Empty;
+
+    partial void OnSalesLogSearchKeywordChanged(string value) => ApplySalesLogLocalFilter();
+
+    [ObservableProperty]
+    private DateTime _salesLogFromDate = DateTime.Today;
+
+    [ObservableProperty]
+    private DateTime _salesLogToDate = DateTime.Today;
+
+    private bool _isSalesLogCustomDate = false;
+
+    [ObservableProperty]
+    private int _salesLogCount = 0;
+
+    [ObservableProperty]
+    private decimal _salesLogTotalNetRevenue = 0;
+
+    [ObservableProperty]
+    private bool _isLoadingSalesLog = false;
 
     // 5. DỮ LIỆU BÁO CÁO DOANH THU & THỐNG KÊ (REPORT)
     [ObservableProperty]
@@ -676,6 +731,25 @@ public partial class MainViewModel : ObservableObject
     {
         CurrentView = "REPORT";
         await LoadReportDataAsync();
+    }
+
+    [RelayCommand]
+    public async Task SwitchToSalesLog()
+    {
+        if (!CanAccessSalesLog)
+        {
+            MessageBox.Show("Bạn không có quyền truy cập vào Nhật Ký Bán Hàng!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!CanFilterSalesLogAllBranches)
+        {
+            SalesLogBranchFilter = "CURRENT";
+            SalesLogBranchFilterText = "Chi nhánh hiện tại";
+        }
+
+        CurrentView = "SALES_LOG";
+        await LoadSalesLogAsync();
     }
 
     [RelayCommand]
@@ -2064,7 +2138,8 @@ public partial class MainViewModel : ObservableObject
                     ItemsSummary = o.ItemsSummary,
                     FinalAmount = o.FinalAmount,
                     OrderStatus = o.OrderStatus,
-                    RefundedAmount = o.RefundedAmount
+                    RefundedAmount = o.RefundedAmount,
+                    CanUserRefund = CanProcessRefund
                 }).ToList();
 
                 _overallHourlySales = report.HourlySales;
@@ -2127,6 +2202,11 @@ public partial class MainViewModel : ObservableObject
     public async Task OpenRefundDialogAsync(OrderReportItemViewModel? orderItem)
     {
         if (orderItem == null) return;
+        if (!CanProcessRefund)
+        {
+            MessageBox.Show("Chỉ Quản trị viên hoặc Quản lý chi nhánh mới có quyền xử lý hoàn tiền hóa đơn!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         if (!orderItem.CanRefund)
         {
             MessageBox.Show("Đơn hàng này đã được hoàn tiền hoặc đã bị hủy, không thể thực hiện hoàn tiền!", "Cảnh Báo", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -2153,7 +2233,14 @@ public partial class MainViewModel : ObservableObject
                     MessageBox.Show($"🎉 Đã hoàn tiền thành công {res.RefundAmount:N0} đ cho đơn hàng {orderItem.OrderNumber}!\n• Hình thức hoàn: {res.RefundMethod}\n• Lý do: {res.RefundReason}", 
                                     "Hoàn Tiền Thành Công", MessageBoxButton.OK, MessageBoxImage.Information);
 
-                    await LoadReportDataAsync();
+                    if (IsSalesLogView)
+                    {
+                        await LoadSalesLogAsync();
+                    }
+                    else
+                    {
+                        await LoadReportDataAsync();
+                    }
 
                     if (CurrentSession.BranchId > 0)
                     {
@@ -2169,6 +2256,172 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             MessageBox.Show($"Lỗi thực hiện hoàn tiền: {ex.Message}", "Lỗi Hoàn Tiền", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    // ==================== LOGIC TRANG NHẬT KÝ BÁN HÀNG ĐỘC LẬP (SALES_LOG) ====================
+    [RelayCommand]
+    public async Task FilterSalesLogByDate(string filter)
+    {
+        SalesLogDateFilter = filter;
+        _isSalesLogCustomDate = false;
+        SalesLogDateFilterText = filter switch
+        {
+            "TODAY" => "Hôm nay",
+            "WEEK" => "7 ngày qua",
+            "MONTH" => "Tháng này",
+            _ => "Tất cả thời gian"
+        };
+        await LoadSalesLogAsync();
+    }
+
+    [RelayCommand]
+    public async Task ApplySalesLogCustomDateRangeAsync()
+    {
+        if (SalesLogFromDate > SalesLogToDate)
+        {
+            (SalesLogFromDate, SalesLogToDate) = (SalesLogToDate, SalesLogFromDate);
+        }
+        _isSalesLogCustomDate = true;
+        SalesLogDateFilter = "CUSTOM";
+        SalesLogDateFilterText = $"{SalesLogFromDate:dd/MM/yyyy} – {SalesLogToDate:dd/MM/yyyy}";
+        await LoadSalesLogAsync();
+    }
+
+    [RelayCommand]
+    public async Task FilterSalesLogByBranch(string filter)
+    {
+        if (!CanFilterSalesLogAllBranches && filter == "ALL")
+        {
+            filter = "CURRENT";
+        }
+        SalesLogBranchFilter = filter;
+        SalesLogBranchFilterText = filter == "ALL" ? "Toàn chuỗi (Tất cả chi nhánh)" : "Chi nhánh hiện tại";
+        await LoadSalesLogAsync();
+    }
+
+    [RelayCommand]
+    public void FilterSalesLogPayment(string payment)
+    {
+        SalesLogPaymentFilter = payment;
+        ApplySalesLogLocalFilter();
+    }
+
+    [RelayCommand]
+    public void FilterSalesLogStatus(string status)
+    {
+        SalesLogStatusFilter = status;
+        ApplySalesLogLocalFilter();
+    }
+
+    [RelayCommand]
+    public async Task LoadSalesLogAsync()
+    {
+        IsLoadingSalesLog = true;
+        try
+        {
+            int? branchId = (!CanFilterSalesLogAllBranches || SalesLogBranchFilter == "CURRENT") && CurrentSession.BranchId > 0
+                ? CurrentSession.BranchId
+                : null;
+
+            DateTime? fromDate = _isSalesLogCustomDate ? SalesLogFromDate : null;
+            DateTime? toDate = _isSalesLogCustomDate ? SalesLogToDate : null;
+
+            var list = await ReportApiClient.Instance.GetSalesLogAsync(
+                branchId: branchId,
+                dateFilter: _isSalesLogCustomDate ? "ALL" : SalesLogDateFilter,
+                fromDate: fromDate,
+                toDate: toDate,
+                paymentMethod: "ALL",
+                statusFilter: "ALL",
+                keyword: null,
+                limit: 300);
+
+            _allSalesLogOrders = list.Select(o => new OrderReportItemViewModel
+            {
+                OrderId = o.OrderId,
+                OrderNumber = o.OrderNumber,
+                CreatedAt = o.CreatedAt.ToLocalTime(),
+                CashierName = o.CashierName,
+                BranchName = o.BranchName,
+                PaymentMethod = o.PaymentMethod,
+                ItemsSummary = o.ItemsSummary,
+                FinalAmount = o.FinalAmount,
+                OrderStatus = o.OrderStatus,
+                RefundedAmount = o.RefundedAmount,
+                CanUserRefund = CanProcessRefund
+            }).ToList();
+
+            ApplySalesLogLocalFilter();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi tải Nhật Ký Bán Hàng: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            IsLoadingSalesLog = false;
+        }
+    }
+
+    public void ApplySalesLogLocalFilter()
+    {
+        var filtered = _allSalesLogOrders.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(SalesLogSearchKeyword))
+        {
+            string kw = SalesLogSearchKeyword.Trim().ToLower();
+            filtered = filtered.Where(o =>
+                (o.OrderNumber?.ToLower().Contains(kw) == true) ||
+                (o.CashierName?.ToLower().Contains(kw) == true) ||
+                (o.ItemsSummary?.ToLower().Contains(kw) == true) ||
+                (o.BranchName?.ToLower().Contains(kw) == true));
+        }
+
+        if (!string.IsNullOrEmpty(SalesLogPaymentFilter) && SalesLogPaymentFilter != "ALL")
+        {
+            filtered = filtered.Where(o => o.PaymentMethod == SalesLogPaymentFilter);
+        }
+
+        if (SalesLogStatusFilter == "ACTIVE_ONLY")
+        {
+            filtered = filtered.Where(o => o.OrderStatus != OrderStatuses.Refunded && o.OrderStatus != OrderStatuses.PartiallyRefunded);
+        }
+        else if (SalesLogStatusFilter == "REFUNDED_ONLY")
+        {
+            filtered = filtered.Where(o => o.OrderStatus == OrderStatuses.Refunded || o.OrderStatus == OrderStatuses.PartiallyRefunded);
+        }
+
+        var resultList = filtered.ToList();
+        SalesLogOrders = new ObservableCollection<OrderReportItemViewModel>(resultList);
+        SalesLogCount = resultList.Count;
+        SalesLogTotalNetRevenue = resultList.Sum(o => Math.Max(0, o.FinalAmount - o.RefundedAmount));
+    }
+
+    [RelayCommand]
+    public async Task OpenReprintReceiptAsync(OrderReportItemViewModel? orderItem)
+    {
+        if (orderItem == null) return;
+
+        try
+        {
+            var fullOrder = await OrderApiClient.Instance.GetOrderByIdAsync(orderItem.OrderId);
+            if (fullOrder == null)
+            {
+                MessageBox.Show("Không tìm thấy thông tin chi tiết đơn hàng để in lại hóa đơn!", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var receiptWnd = new OrderReceiptWindow(fullOrder, orderItem.RefundedAmount);
+            if (Application.Current?.MainWindow != null)
+            {
+                receiptWnd.Owner = Application.Current.MainWindow;
+            }
+            receiptWnd.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi mở hóa đơn in lại: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -2778,23 +3031,29 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var empDtos = await EmployeeApiClient.Instance.GetEmployeesAsync();
-            var list = empDtos.Select(emp => new EmployeeListItemViewModel
+            var list = empDtos.Select(emp =>
             {
-                EmployeeId = emp.EmployeeId,
-                EmployeeCode = emp.EmployeeCode,
-                FullName = emp.FullName,
-                Phone = emp.Phone,
-                Email = emp.Email,
-                CitizenId = emp.CitizenId,
-                Status = emp.Status,
-                HireDate = emp.HireDate,
-                UserId = emp.UserId,
-                Username = emp.Username,
-                RoleId = emp.RoleId,
-                RoleCode = emp.RoleCode,
-                RoleName = string.IsNullOrWhiteSpace(emp.RoleName) ? "Chưa phân vai trò" : emp.RoleName,
-                BranchId = emp.BranchId,
-                BranchName = string.IsNullOrWhiteSpace(emp.BranchName) ? "Chưa gán chi nhánh" : emp.BranchName
+                bool canManage = RoleHierarchy.CanManageTargetEmployee(CurrentSession.RoleCode, CurrentSession.BranchId, emp.RoleCode, emp.BranchId);
+                return new EmployeeListItemViewModel
+                {
+                    EmployeeId = emp.EmployeeId,
+                    EmployeeCode = emp.EmployeeCode,
+                    FullName = emp.FullName,
+                    Phone = emp.Phone,
+                    Email = emp.Email,
+                    CitizenId = emp.CitizenId,
+                    Status = emp.Status,
+                    HireDate = emp.HireDate,
+                    UserId = emp.UserId,
+                    Username = emp.Username,
+                    RoleId = emp.RoleId,
+                    RoleCode = emp.RoleCode,
+                    RoleName = string.IsNullOrWhiteSpace(emp.RoleName) ? "Chưa phân vai trò" : emp.RoleName,
+                    BranchId = emp.BranchId,
+                    BranchName = string.IsNullOrWhiteSpace(emp.BranchName) ? "Chưa gán chi nhánh" : emp.BranchName,
+                    CanManage = canManage,
+                    CanToggleStatus = canManage && emp.UserId != CurrentSession.UserId
+                };
             }).ToList();
 
             _allEmployees = list;
@@ -2874,10 +3133,28 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            var roles = await EmployeeApiClient.Instance.GetRolesAsync();
-            var branches = (await AuthenticationApiClient.Instance.GetBranchesAsync()).Where(b => b.IsActive).ToList();
+            var roles = (await EmployeeApiClient.Instance.GetRolesAsync(CurrentSession.UserId))
+                .Where(r => RoleHierarchy.CanAssignRole(CurrentSession.RoleCode, r.RoleCode))
+                .ToList();
 
-            var dlg = new EmployeeEditWindow(roles, branches, null);
+            var branches = (await AuthenticationApiClient.Instance.GetBranchesAsync()).Where(b => b.IsActive).ToList();
+            bool lockBranch = !CurrentSession.IsOwnerOrAdmin;
+            int? defaultBranchId = null;
+
+            if (lockBranch && CurrentSession.BranchId > 0)
+            {
+                var ownBranches = branches.Where(b => b.BranchId == CurrentSession.BranchId).ToList();
+                if (ownBranches.Count > 0) branches = ownBranches;
+                defaultBranchId = CurrentSession.BranchId;
+            }
+
+            if (roles.Count == 0)
+            {
+                MessageBox.Show("Bạn không có quyền tạo tài khoản nhân sự nào!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dlg = new EmployeeEditWindow(roles, branches, null, null, null, defaultBranchId, lockBranch);
             if (dlg.ShowDialog() == true && dlg.ResultEmployee != null)
             {
                 var req = new EmployeeCreateRequest
@@ -2891,7 +3168,8 @@ public partial class MainViewModel : ObservableObject
                     Username = dlg.ResultUsername,
                     Password = "123456",
                     RoleId = dlg.ResultRoleId,
-                    BranchId = dlg.ResultBranchId
+                    BranchId = dlg.ResultBranchId,
+                    ActorUserId = CurrentSession.UserId
                 };
 
                 var res = await EmployeeApiClient.Instance.CreateEmployeeAsync(req);
@@ -2916,10 +3194,27 @@ public partial class MainViewModel : ObservableObject
     public async Task OpenEditEmployeeDialogAsync(EmployeeListItemViewModel? empVm)
     {
         if (empVm == null) return;
+
+        if (!RoleHierarchy.CanManageTargetEmployee(CurrentSession.RoleCode, CurrentSession.BranchId, empVm.RoleCode, empVm.BranchId))
+        {
+            MessageBox.Show("Bạn không có quyền chỉnh sửa tài khoản có vai trò ngang cấp/cấp cao hơn hoặc thuộc chi nhánh khác!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         try
         {
-            var roles = await EmployeeApiClient.Instance.GetRolesAsync();
+            var roles = (await EmployeeApiClient.Instance.GetRolesAsync(CurrentSession.UserId))
+                .Where(r => RoleHierarchy.CanAssignRole(CurrentSession.RoleCode, r.RoleCode))
+                .ToList();
+
             var branches = (await AuthenticationApiClient.Instance.GetBranchesAsync()).Where(b => b.IsActive).ToList();
+            bool lockBranch = !CurrentSession.IsOwnerOrAdmin;
+
+            if (lockBranch && CurrentSession.BranchId > 0)
+            {
+                var ownBranches = branches.Where(b => b.BranchId == CurrentSession.BranchId).ToList();
+                if (ownBranches.Count > 0) branches = ownBranches;
+            }
 
             var empEntity = new Employee
             {
@@ -2933,7 +3228,7 @@ public partial class MainViewModel : ObservableObject
                 HireDate = empVm.HireDate
             };
 
-            var dlg = new EmployeeEditWindow(roles, branches, empEntity, empVm.Username, empVm.RoleId, empVm.BranchId);
+            var dlg = new EmployeeEditWindow(roles, branches, empEntity, empVm.Username, empVm.RoleId, empVm.BranchId, lockBranch);
             if (dlg.ShowDialog() == true && dlg.ResultEmployee != null)
             {
                 var req = new EmployeeUpdateRequest
@@ -2946,7 +3241,8 @@ public partial class MainViewModel : ObservableObject
                     Username = dlg.ResultUsername.Trim().ToLower(),
                     RoleId = dlg.ResultRoleId,
                     BranchId = dlg.ResultBranchId,
-                    ResetPassword = dlg.ResetPasswordRequested
+                    ResetPassword = dlg.ResetPasswordRequested,
+                    ActorUserId = CurrentSession.UserId
                 };
 
                 var res = await EmployeeApiClient.Instance.UpdateEmployeeAsync(empVm.EmployeeId, req);
@@ -2972,9 +3268,22 @@ public partial class MainViewModel : ObservableObject
     public async Task ToggleEmployeeStatusAsync(EmployeeListItemViewModel? empVm)
     {
         if (empVm == null) return;
+
+        if (empVm.UserId == CurrentSession.UserId)
+        {
+            MessageBox.Show("Bạn không thể tự khóa tài khoản đang đăng nhập của chính mình!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!RoleHierarchy.CanManageTargetEmployee(CurrentSession.RoleCode, CurrentSession.BranchId, empVm.RoleCode, empVm.BranchId))
+        {
+            MessageBox.Show("Bạn không có quyền khóa/mở tài khoản có vai trò ngang cấp/cấp cao hơn hoặc thuộc chi nhánh khác!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         try
         {
-            var ok = await EmployeeApiClient.Instance.ToggleStatusAsync(empVm.EmployeeId);
+            var ok = await EmployeeApiClient.Instance.ToggleStatusAsync(empVm.EmployeeId, CurrentSession.UserId);
             if (ok)
             {
                 await LoadEmployeeManagementDataAsync();
@@ -2994,12 +3303,19 @@ public partial class MainViewModel : ObservableObject
     public async Task ResetEmployeePasswordAsync(EmployeeListItemViewModel? empVm)
     {
         if (empVm == null || !empVm.UserId.HasValue) return;
+
+        if (!RoleHierarchy.CanManageTargetEmployee(CurrentSession.RoleCode, CurrentSession.BranchId, empVm.RoleCode, empVm.BranchId))
+        {
+            MessageBox.Show("Bạn không có quyền đặt lại mật khẩu cho tài khoản có vai trò ngang cấp/cấp cao hơn hoặc thuộc chi nhánh khác!", "Từ chối truy cập", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         var res = MessageBox.Show($"Bạn có chắc chắn muốn đặt lại mật khẩu cho nhân viên '{empVm.FullName}' (User: {empVm.Username}) về '123456'?", "Xác nhận đặt lại mật khẩu", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (res == MessageBoxResult.Yes)
         {
             try
             {
-                var ok = await EmployeeApiClient.Instance.ResetPasswordAsync(empVm.UserId.Value, "123456");
+                var ok = await EmployeeApiClient.Instance.ResetPasswordAsync(empVm.UserId.Value, "123456", CurrentSession.UserId);
                 if (ok)
                 {
                     MessageBox.Show($"Đã đặt lại mật khẩu của '{empVm.Username}' về '123456' thành công!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);

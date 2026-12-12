@@ -16,7 +16,7 @@ public partial class EmployeeEditWindow : Window
     private readonly Employee? _originalEmployee;
     private readonly bool _isEditMode;
 
-    public EmployeeEditWindow(List<Role> roles, List<BranchDto> branches, Employee? existingEmployee = null, string? username = null, int? roleId = null, int? branchId = null)
+    public EmployeeEditWindow(List<Role> roles, List<BranchDto> branches, Employee? existingEmployee = null, string? username = null, int? roleId = null, int? branchId = null, bool lockBranchSelection = false)
     {
         InitializeComponent();
 
@@ -38,11 +38,11 @@ public partial class EmployeeEditWindow : Window
 
             CboStatus.SelectedIndex = existingEmployee.Status == "ACTIVE" ? 0 : 1;
 
-            if (roleId.HasValue) CboRole.SelectedValue = roleId.Value;
-            else CboRole.SelectedIndex = 0;
+            if (roleId.HasValue && roles.Any(r => r.RoleId == roleId.Value)) CboRole.SelectedValue = roleId.Value;
+            else if (roles.Count > 0) CboRole.SelectedIndex = 0;
 
-            if (branchId.HasValue) CboBranch.SelectedValue = branchId.Value;
-            else CboBranch.SelectedIndex = 0;
+            if (branchId.HasValue && branches.Any(b => b.BranchId == branchId.Value)) CboBranch.SelectedValue = branchId.Value;
+            else if (branches.Count > 0) CboBranch.SelectedIndex = 0;
 
             TxtUsername.Text = !string.IsNullOrWhiteSpace(username) ? username : existingEmployee.EmployeeCode.ToLower();
             TxtUsername.IsEnabled = true; // Cho phép nhập hoặc cập nhật username
@@ -55,10 +55,18 @@ public partial class EmployeeEditWindow : Window
             TxtEmployeeCode.Text = autoCode;
             TxtUsername.Text = autoCode.ToLower();
 
-            CboRole.SelectedIndex = 0;
-            CboBranch.SelectedIndex = 0;
+            if (roles.Count > 0) CboRole.SelectedIndex = 0;
+
+            if (branchId.HasValue && branches.Any(b => b.BranchId == branchId.Value)) CboBranch.SelectedValue = branchId.Value;
+            else if (branches.Count > 0) CboBranch.SelectedIndex = 0;
+
             CboStatus.SelectedIndex = 0;
             ChkResetPassword.Visibility = Visibility.Collapsed;
+        }
+
+        if (lockBranchSelection)
+        {
+            CboBranch.IsEnabled = false;
         }
     }
 

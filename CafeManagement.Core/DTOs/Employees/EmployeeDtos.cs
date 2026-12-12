@@ -38,6 +38,7 @@ public class EmployeeCreateRequest
     public string Password { get; set; } = "123456";
     public int RoleId { get; set; }
     public int BranchId { get; set; }
+    public int? ActorUserId { get; set; }
 }
 
 public class EmployeeUpdateRequest
@@ -51,10 +52,12 @@ public class EmployeeUpdateRequest
     public int RoleId { get; set; }
     public int BranchId { get; set; }
     public bool ResetPassword { get; set; } = false;
+    public int? ActorUserId { get; set; }
 }
 
 public class ResetPasswordRequest
 {
     public int UserId { get; set; }
     public string NewPassword { get; set; } = "123456";
+    public int? ActorUserId { get; set; }
 }

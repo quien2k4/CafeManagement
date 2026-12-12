@@ -62,4 +62,7 @@ public class OrderReportItemViewModel
     };
 
     public bool CanRefund => OrderStatus != OrderStatuses.Refunded && OrderStatus != OrderStatuses.Cancelled && RemainingRefundableAmount > 0;
+
+    public bool CanUserRefund { get; set; } = true;
+    public bool ShowRefundButton => CanRefund && CanUserRefund;
 }

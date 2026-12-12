@@ -328,6 +328,131 @@ public class ReportService : IReportService
         };
     }
 
+    public async Task<List<OrderReportDto>> GetSalesLogAsync(
+        int? branchId = null,
+        string dateFilter = "TODAY",
+        DateTime? fromDate = null,
+        DateTime? toDate = null,
+        string paymentMethod = "ALL",
+        string statusFilter = "ALL",
+        string? keyword = null,
+        int limit = 200)
+    {
+        await EnsureRefundTableExistsAsync();
+
+        limit = Math.Clamp(limit, 1, 500);
+
+        var query = _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+                .ThenInclude(i => i.Variant)
+                    .ThenInclude(v => v!.Product)
+            .Include(o => o.Payments)
+            .Include(o => o.Refunds)
+            .Include(o => o.Branch)
+            .Where(o => OrderStatuses.RevenueEligibleStatuses.Contains(o.OrderStatus));
+
+        if (branchId.HasValue && branchId.Value > 0)
+        {
+            query = query.Where(o => o.BranchId == branchId.Value);
+        }
+
+        if (fromDate.HasValue && toDate.HasValue)
+        {
+            var f = fromDate.Value.Date;
+            var t = toDate.Value.Date;
+            if (f > t) (f, t) = (t, f);
+            if ((t - f).TotalDays > 90) f = t.AddDays(-90);
+
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(f, t);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
+        }
+        else if (string.Equals(dateFilter, "TODAY", StringComparison.OrdinalIgnoreCase))
+        {
+            var todayVn = VietnamTimeHelper.TodayVietnam();
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(todayVn, todayVn);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
+        }
+        else if (string.Equals(dateFilter, "WEEK", StringComparison.OrdinalIgnoreCase))
+        {
+            var todayVn = VietnamTimeHelper.TodayVietnam();
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(todayVn.AddDays(-6), todayVn);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
+        }
+        else if (string.Equals(dateFilter, "MONTH", StringComparison.OrdinalIgnoreCase))
+        {
+            var todayVn = VietnamTimeHelper.TodayVietnam();
+            var monthStartVn = new DateTime(todayVn.Year, todayVn.Month, 1);
+            var (startUtc, endUtc) = VietnamTimeHelper.GetVietnamDateRangeUtc(monthStartVn, todayVn);
+            query = query.Where(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc);
+        }
+
+        if (string.Equals(statusFilter, "REFUNDED_ONLY", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(o => o.OrderStatus == OrderStatuses.Refunded || o.OrderStatus == OrderStatuses.PartiallyRefunded);
+        }
+        else if (string.Equals(statusFilter, "ACTIVE_ONLY", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(o => o.OrderStatus != OrderStatuses.Refunded && o.OrderStatus != OrderStatuses.PartiallyRefunded);
+        }
+
+        if (!string.IsNullOrWhiteSpace(paymentMethod) && !string.Equals(paymentMethod, "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            string pm = paymentMethod.Trim().ToUpperInvariant();
+            query = query.Where(o => o.Payments.Any(p => p.PaymentMethod == pm));
+        }
+
+        // Nếu chưa có từ khóa thì cắt limit trực tiếp trên SQL cho tốc độ tối đa
+        bool hasKeyword = !string.IsNullOrWhiteSpace(keyword);
+        var ordersQuery = query.OrderByDescending(o => o.CreatedAt);
+        var orders = hasKeyword
+            ? await ordersQuery.Take(Math.Max(limit * 3, 300)).ToListAsync()
+            : await ordersQuery.Take(limit).ToListAsync();
+
+        var cashierIds = orders.Select(o => o.CashierUserId).Distinct().ToList();
+        var cashiers = cashierIds.Count > 0
+            ? await _db.UserAccounts
+                .AsNoTracking()
+                .Include(u => u.Employee)
+                .Where(u => cashierIds.Contains(u.UserId))
+                .ToDictionaryAsync(u => u.UserId, u => u.Employee?.FullName ?? u.Username)
+            : new Dictionary<int, string>();
+
+        var result = orders.Select(o =>
+        {
+            string cName = cashiers.TryGetValue(o.CashierUserId, out var cn) ? cn : $"Thu ngân #{o.CashierUserId}";
+            string pMethod = o.Payments.FirstOrDefault()?.PaymentMethod ?? "CASH";
+            string summary = string.Join(", ", o.Items.Select(i => $"{i.Quantity}x {i.Variant?.Product?.ProductName ?? "Món"}"));
+            decimal refunded = o.Refunds.Where(r => r.Status == "COMPLETED").Sum(r => r.RefundAmount);
+
+            return new OrderReportDto
+            {
+                OrderId = o.OrderId,
+                OrderNumber = o.OrderNumber,
+                CreatedAt = o.CreatedAt,
+                CashierName = cName,
+                BranchName = o.Branch?.BranchName ?? "Chi nhánh",
+                PaymentMethod = pMethod,
+                ItemsSummary = summary,
+                FinalAmount = o.FinalAmount,
+                OrderStatus = o.OrderStatus,
+                RefundedAmount = refunded
+            };
+        });
+
+        if (hasKeyword)
+        {
+            string kw = keyword!.Trim().ToLowerInvariant();
+            result = result.Where(r =>
+                r.OrderNumber.ToLowerInvariant().Contains(kw) ||
+                r.CashierName.ToLowerInvariant().Contains(kw) ||
+                r.ItemsSummary.ToLowerInvariant().Contains(kw) ||
+                r.BranchName.ToLowerInvariant().Contains(kw));
+        }
+
+        return result.Take(limit).ToList();
+    }
+
     private static List<HourlySalesStatDto> BuildHourlyStats(List<Order> sourceOrders)
     {
         var result = new List<HourlySalesStatDto>();

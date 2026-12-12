@@ -23,10 +23,17 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpGet("roles")]
-    public async Task<ActionResult<List<RoleDto>>> GetRoles()
+    public async Task<ActionResult<List<RoleDto>>> GetRoles([FromQuery] int? actorUserId = null)
     {
-        var list = await _employeeService.GetRolesAsync();
-        return Ok(list);
+        try
+        {
+            var list = await _employeeService.GetRolesAsync(actorUserId);
+            return Ok(list);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 
     [HttpPost]
@@ -36,6 +43,10 @@ public class EmployeesController : ControllerBase
         {
             var result = await _employeeService.CreateEmployeeAsync(req);
             return Ok(result);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -55,6 +66,10 @@ public class EmployeesController : ControllerBase
             var result = await _employeeService.UpdateEmployeeAsync(id, req);
             return Ok(result);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
@@ -70,18 +85,32 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpPost("{id}/toggle-status")]
-    public async Task<ActionResult<bool>> ToggleStatus(int id)
+    public async Task<ActionResult<bool>> ToggleStatus(int id, [FromQuery] int? actorUserId = null)
     {
-        var success = await _employeeService.ToggleStatusAsync(id);
-        if (!success) return NotFound("Không tìm thấy nhân viên!");
-        return Ok(success);
+        try
+        {
+            var success = await _employeeService.ToggleStatusAsync(id, actorUserId);
+            if (!success) return NotFound("Không tìm thấy nhân viên!");
+            return Ok(success);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 
     [HttpPost("reset-password")]
     public async Task<ActionResult<bool>> ResetPassword([FromBody] ResetPasswordRequest req)
     {
-        var success = await _employeeService.ResetPasswordAsync(req.UserId, req.NewPassword);
-        if (!success) return NotFound("Không tìm thấy tài khoản người dùng!");
-        return Ok(success);
+        try
+        {
+            var success = await _employeeService.ResetPasswordAsync(req.UserId, req.NewPassword, req.ActorUserId);
+            if (!success) return NotFound("Không tìm thấy tài khoản người dùng!");
+            return Ok(success);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 }

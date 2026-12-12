@@ -77,4 +77,43 @@ public class ReportApiClient
             return null;
         }
     }
+
+    public async Task<List<OrderReportDto>> GetSalesLogAsync(
+        int? branchId = null,
+        string dateFilter = "TODAY",
+        DateTime? fromDate = null,
+        DateTime? toDate = null,
+        string paymentMethod = "ALL",
+        string statusFilter = "ALL",
+        string? keyword = null,
+        int limit = 200)
+    {
+        try
+        {
+            string url = $"/api/reports/sales-log?dateFilter={Uri.EscapeDataString(dateFilter)}&paymentMethod={Uri.EscapeDataString(paymentMethod)}&statusFilter={Uri.EscapeDataString(statusFilter)}&limit={limit}";
+            if (branchId.HasValue && branchId.Value > 0)
+            {
+                url += $"&branchId={branchId.Value}";
+            }
+            if (fromDate.HasValue)
+            {
+                url += $"&fromDate={fromDate.Value:yyyy-MM-dd}";
+            }
+            if (toDate.HasValue)
+            {
+                url += $"&toDate={toDate.Value:yyyy-MM-dd}";
+            }
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                url += $"&keyword={Uri.EscapeDataString(keyword.Trim())}";
+            }
+
+            var list = await _api.GetAsync<List<OrderReportDto>>(url);
+            return list ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
 }

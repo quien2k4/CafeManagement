@@ -38,4 +38,19 @@ public class ReportsController : ControllerBase
         var result = await _reportService.GetStaffingAnalyticsAsync(branchId, days, dayType, fromDate, toDate);
         return Ok(result);
     }
+
+    [HttpGet("sales-log")]
+    public async Task<ActionResult<List<OrderReportDto>>> GetSalesLog(
+        [FromQuery] int? branchId = null,
+        [FromQuery] string dateFilter = "TODAY",
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null,
+        [FromQuery] string paymentMethod = "ALL",
+        [FromQuery] string statusFilter = "ALL",
+        [FromQuery] string? keyword = null,
+        [FromQuery] int limit = 200)
+    {
+        var list = await _reportService.GetSalesLogAsync(branchId, dateFilter, fromDate, toDate, paymentMethod, statusFilter, keyword, limit);
+        return Ok(list);
+    }
 }

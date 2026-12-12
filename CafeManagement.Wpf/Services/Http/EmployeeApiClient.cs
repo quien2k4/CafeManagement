@@ -32,11 +32,15 @@ public class EmployeeApiClient
         }
     }
 
-    public async Task<List<Role>> GetRolesAsync()
+    public async Task<List<Role>> GetRolesAsync(int? actorUserId = null)
     {
         try
         {
-            var list = await _api.GetAsync<List<RoleDto>>("/api/employees/roles");
+            string url = actorUserId.HasValue && actorUserId.Value > 0
+                ? $"/api/employees/roles?actorUserId={actorUserId.Value}"
+                : "/api/employees/roles";
+
+            var list = await _api.GetAsync<List<RoleDto>>(url);
             return list?.Select(r => new Role
             {
                 RoleId = r.RoleId,
@@ -60,31 +64,22 @@ public class EmployeeApiClient
         return await _api.PutAsync<EmployeeUpdateRequest, EmployeeDto>($"/api/employees/{id}", req);
     }
 
-    public async Task<bool> ToggleStatusAsync(int id)
+    public async Task<bool> ToggleStatusAsync(int id, int? actorUserId = null)
     {
-        try
-        {
-            return await _api.PostAsync($"/api/employees/{id}/toggle-status", new { });
-        }
-        catch
-        {
-            return false;
-        }
+        string url = actorUserId.HasValue && actorUserId.Value > 0
+            ? $"/api/employees/{id}/toggle-status?actorUserId={actorUserId.Value}"
+            : $"/api/employees/{id}/toggle-status";
+
+        return await _api.PostAsync(url, new { });
     }
 
-    public async Task<bool> ResetPasswordAsync(int userId, string newPassword = "123456")
+    public async Task<bool> ResetPasswordAsync(int userId, string newPassword = "123456", int? actorUserId = null)
     {
-        try
+        return await _api.PostAsync("/api/employees/reset-password", new ResetPasswordRequest
         {
-            return await _api.PostAsync("/api/employees/reset-password", new ResetPasswordRequest
-            {
-                UserId = userId,
-                NewPassword = newPassword
-            });
-        }
-        catch
-        {
-            return false;
-        }
+            UserId = userId,
+            NewPassword = newPassword,
+            ActorUserId = actorUserId
+        });
     }
 }

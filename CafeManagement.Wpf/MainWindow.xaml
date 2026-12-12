@@ -183,6 +183,39 @@
                         </DockPanel>
                     </Border>
 
+                    <!-- Nút 2B: Nhật Ký Bán Hàng (In lại bill & Hoàn tiền nhanh) -->
+                    <Border CornerRadius="8" Padding="15,12" Margin="0,0,0,8" Cursor="Hand"
+                            Visibility="{Binding CanAccessSalesLog, Converter={StaticResource BoolToVis}}">
+                        <Border.InputBindings>
+                            <MouseBinding Gesture="LeftClick" Command="{Binding SwitchToSalesLogCommand}" />
+                        </Border.InputBindings>
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSalesLogView}" Value="True">
+                                        <Setter Property="Background" Value="#2B2B40"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="🧾" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="Nhật Ký Bán Hàng" FontSize="13" FontWeight="Bold" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#8A8A9E"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSalesLogView}" Value="True">
+                                                <Setter Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Nút 3: Kho Nguyên Liệu -->
                     <Border CornerRadius="8" Padding="15,12" Margin="0,0,0,8" Cursor="Hand"
                             Visibility="{Binding CanAccessInventory, Converter={StaticResource BoolToVis}}">
@@ -1522,6 +1555,16 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Nút Lối Tắt Nhật Ký Bán Hàng -->
+                        <Button Content="🧾 Nhật Ký Bán Hàng" Command="{Binding SwitchToSalesLogCommand}"
+                                Background="#0284C7" Foreground="White" FontWeight="Bold" FontSize="12" Padding="14,8" BorderThickness="0" Cursor="Hand" Margin="0,0,10,0">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="8"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+
                         <!-- Nút Mở Phân Tích Nhân Sự -->
                         <Button Content="📈 Đề Xuất Nhân Sự" Command="{Binding OpenStaffingAnalyticsDialogCommand}"
                                 Background="#6B46C1" Foreground="White" FontWeight="Bold" FontSize="12" Padding="14,8" BorderThickness="0" Cursor="Hand" Margin="0,0,10,0">
@@ -1940,279 +1983,457 @@
                 </Grid>
             </Border>
 
-            <!-- 5. Bố Cục 2 Cột: Top Món Bán Chạy & Nhật Ký Hóa Đơn -->
-            <Grid Grid.Row="4" Height="480">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="4*" /> <!-- Cột Trái: Top Món Bán Chạy -->
-                    <ColumnDefinition Width="6*" /> <!-- Cột Phải: Lịch Sử Hóa Đơn -->
-                </Grid.ColumnDefinitions>
+            <!-- 5. Top 10 Món Bán Chạy Nhất (Toàn chiều rộng sau khi tách Nhật Ký Bán Hàng ra trang riêng) -->
+            <Border Grid.Row="4" Height="420" Background="White" CornerRadius="12" Padding="20" BorderBrush="#E8ECEF" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                <!-- Cột Trái: Top 10 Món Bán Chạy Nhất (Best Sellers) -->
-                <Border Grid.Column="0" Background="White" CornerRadius="12" Padding="20" Margin="0,0,15,0" BorderBrush="#E8ECEF" BorderThickness="1">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,15">
+                        <TextBlock Text="🏆 Top Món Bán Chạy Nhất" FontWeight="Bold" FontSize="15" Foreground="#2C3E50"/>
+                        <TextBlock Text="{Binding ReportTopProducts.Count, StringFormat='({0} món)'}" FontSize="12" Foreground="#7F8C8D" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Content="🧾 Tra cứu hóa đơn &amp; In lại / Hoàn tiền →"
+                                Command="{Binding SwitchToSalesLogCommand}"
+                                Background="#EBF8FF" Foreground="#2B6CB0" FontWeight="Bold" FontSize="11" Padding="12,5" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right">
+                            <Button.Resources>
+                                <Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style>
+                            </Button.Resources>
+                        </Button>
+                    </DockPanel>
 
-                        <DockPanel Grid.Row="0" Margin="0,0,0,15">
-                            <TextBlock Text="🏆 Top Món Bán Chạy Nhất" FontWeight="Bold" FontSize="15" Foreground="#2C3E50"/>
-                            <TextBlock Text="{Binding ReportTopProducts.Count, StringFormat='({0} món)'}" FontSize="12" Foreground="#7F8C8D" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        </DockPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding ReportTopProducts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,8" Padding="12,10" Background="#F8F9FA" CornerRadius="8" BorderBrush="#EEEEEE" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="55" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding ReportTopProducts}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,0,8" Padding="12,10" Background="#F8F9FA" CornerRadius="8" BorderBrush="#EEEEEE" BorderThickness="1">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="45" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
+                                            <!-- Rank Badge -->
+                                            <TextBlock Grid.Column="0" Text="{Binding RankBadge}" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
 
-                                                <!-- Rank Badge -->
-                                                <TextBlock Grid.Column="0" Text="{Binding RankBadge}" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                                            <!-- Tên món & Tỷ trọng -->
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="5,0">
+                                                <TextBlock Text="{Binding ProductName}" FontWeight="Bold" FontSize="13" Foreground="#2C3E50"/>
+                                                <TextBlock Text="{Binding PercentOfTotal, StringFormat='Chiếm {0:F1}% doanh thu'}" FontSize="11" Foreground="#95A5A6" Margin="0,2,0,0"/>
+                                            </StackPanel>
 
-                                                <!-- Tên món & Tỷ trọng -->
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="5,0">
-                                                    <TextBlock Text="{Binding ProductName}" FontWeight="Bold" FontSize="13" Foreground="#2C3E50"/>
-                                                    <TextBlock Text="{Binding PercentOfTotal, StringFormat='Chiếm {0:F1}% doanh thu'}" FontSize="11" Foreground="#95A5A6" Margin="0,2,0,0"/>
-                                                </StackPanel>
+                                            <!-- Số lượng ly & Tiền -->
+                                            <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding TotalQuantity, StringFormat='{}{0} ly'}" FontWeight="Bold" FontSize="14" Foreground="#E65100" HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding TotalRevenue, StringFormat='{}{0:N0} đ'}" FontSize="11" Foreground="#7F8C8D" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </ScrollViewer>
 
-                                                <!-- Số lượng ly & Tiền -->
-                                                <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding TotalQuantity, StringFormat='{}{0} ly'}" FontWeight="Bold" FontSize="14" Foreground="#E65100" HorizontalAlignment="Right"/>
-                                                    <TextBlock Text="{Binding TotalRevenue, StringFormat='{}{0:N0} đ'}" FontSize="11" Foreground="#7F8C8D" HorizontalAlignment="Right" Margin="0,2,0,0"/>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Grid>
-                </Border>
+        <!-- ==================== GIAO DIỆN 4B: TRANG NHẬT KÝ BÁN HÀNG RIÊNG BIỆT (SALES_LOG) ==================== -->
+        <Grid Grid.Column="1" Grid.ColumnSpan="2" Margin="25,20,20,20" Visibility="{Binding IsSalesLogView, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /> <!-- Header & Bộ lọc thời gian / chi nhánh -->
+                <RowDefinition Height="Auto" /> <!-- Thanh tìm kiếm & Lọc thanh toán / trạng thái -->
+                <RowDefinition Height="*" />    <!-- Danh sách hóa đơn bán hàng toàn chiều rộng -->
+            </Grid.RowDefinitions>
 
-                <!-- Cột Phải: Nhật Ký Hóa Đơn Bán Hàng Gần Nhất -->
-                <Border Grid.Column="1" Background="White" CornerRadius="12" Padding="20" BorderBrush="#E8ECEF" BorderThickness="1">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" /> <!-- Tiêu đề -->
-                            <RowDefinition Height="Auto" /> <!-- Thanh Tìm kiếm & Lọc Hình thức thanh toán -->
-                            <RowDefinition Height="*" />    <!-- Danh sách hóa đơn -->
-                        </Grid.RowDefinitions>
+            <!-- 1. Header & Bộ lọc nhanh -->
+            <Border Grid.Row="0" Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,15" BorderBrush="#E8ECEF" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                            <TextBlock Text="📜 Nhật Ký Đơn Hàng Đã Bán" FontWeight="Bold" FontSize="15" Foreground="#2C3E50"/>
-                            <TextBlock Text="{Binding ReportRecentOrders.Count, StringFormat='({0} đơn hàng)'}" FontSize="12" Foreground="#27AE60" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        </DockPanel>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                            <TextBlock Text="🧾 NHẬT KÝ BÁN HÀNG &amp; ĐỐI SOÁT HÓA ĐƠN" FontWeight="Bold" FontSize="18" Foreground="#2C3E50"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                <TextBlock Text="Đang hiển thị: " FontSize="12" Foreground="#7F8C8D"/>
+                                <TextBlock Text="{Binding SalesLogDateFilterText}" FontSize="12" FontWeight="Bold" Foreground="#E65100"/>
+                                <TextBlock Text=" | " FontSize="12" Foreground="#BDC3C7" Margin="5,0"/>
+                                <TextBlock Text="{Binding SalesLogBranchFilterText}" FontSize="12" FontWeight="Bold" Foreground="#2980B9"/>
+                                <TextBlock Text=" | " FontSize="12" Foreground="#BDC3C7" Margin="5,0"/>
+                                <TextBlock Text="{Binding SalesLogCount, StringFormat='{}{0} đơn'}" FontSize="12" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text=" | Thực thu: " FontSize="12" Foreground="#7F8C8D" Margin="4,0,0,0"/>
+                                <TextBlock Text="{Binding SalesLogTotalNetRevenue, StringFormat='{}{0:N0} đ'}" FontSize="12" FontWeight="Bold" Foreground="#27AE60"/>
+                            </StackPanel>
+                        </StackPanel>
 
-                        <!-- Thanh Tìm Kiếm & Lọc Hình thức thanh toán -->
-                        <Grid Grid.Row="1" Margin="0,0,0,12">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="#F1F3F5" CornerRadius="8" Padding="4" Margin="0,0,10,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Chi nhánh này" Command="{Binding FilterSalesLogByBranchCommand}" CommandParameter="CURRENT"
+                                            Padding="10,6" FontWeight="SemiBold" FontSize="12" BorderThickness="0" Cursor="Hand">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="Foreground" Value="#2C3E50"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SalesLogBranchFilter}" Value="CURRENT">
+                                                        <Setter Property="Background" Value="#2980B9"/>
+                                                        <Setter Property="Foreground" Value="White"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Toàn chuỗi" Command="{Binding FilterSalesLogByBranchCommand}" CommandParameter="ALL"
+                                            Visibility="{Binding CanFilterSalesLogAllBranches, Converter={StaticResource BoolToVis}}"
+                                            Padding="10,6" FontWeight="SemiBold" FontSize="12" BorderThickness="0" Cursor="Hand">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="Foreground" Value="#2C3E50"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SalesLogBranchFilter}" Value="ALL">
+                                                        <Setter Property="Background" Value="#2980B9"/>
+                                                        <Setter Property="Foreground" Value="White"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
 
-                            <!-- Ô tìm kiếm từ khóa -->
-                            <Grid Grid.Row="0" Margin="0,0,0,8">
-                                <TextBox Text="{Binding OrderSearchKeyword, UpdateSourceTrigger=PropertyChanged}"
-                                         Height="34" Padding="28,0,10,0" VerticalContentAlignment="Center"
-                                         FontSize="12" BorderBrush="#BDC3C7">
-                                    <TextBox.Resources>
-                                        <Style TargetType="Border">
-                                            <Setter Property="CornerRadius" Value="6"/>
-                                        </Style>
-                                    </TextBox.Resources>
-                                </TextBox>
-                                <TextBlock Text="🔍" FontSize="12" Foreground="#95A5A6" VerticalAlignment="Center" Margin="8,0,0,0" IsHitTestVisible="False"/>
-                                <TextBlock Text="Tìm theo mã HĐ, tên món, thu ngân..." FontSize="11" Foreground="#BDC3C7"
-                                           VerticalAlignment="Center" Margin="30,0,0,0" IsHitTestVisible="False">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding OrderSearchKeyword}" Value="">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Grid>
+                            <Button Content="🔄 Làm mới" Command="{Binding LoadSalesLogCommand}"
+                                    Background="#FFA726" Foreground="White" FontWeight="Bold" FontSize="12" Padding="14,8" BorderThickness="0" Cursor="Hand">
+                                <Button.Resources>
+                                    <Style TargetType="Border"><Setter Property="CornerRadius" Value="8"/></Style>
+                                </Button.Resources>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
 
-                            <!-- Bộ lọc hình thức thanh toán -->
-                            <StackPanel Grid.Row="1" Orientation="Horizontal">
-                                <Button Content="Tất cả" Command="{Binding FilterOrderPaymentCommand}" CommandParameter="ALL"
-                                        Padding="10,4" Margin="0,0,5,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                    <!-- Hàng chọn khoảng thời gian nhanh & từ ngày đến ngày -->
+                    <DockPanel Grid.Row="1">
+                        <Border DockPanel.Dock="Left" Background="#F1F3F5" CornerRadius="8" Padding="4" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Hôm nay" Command="{Binding FilterSalesLogByDateCommand}" CommandParameter="TODAY"
+                                        Padding="12,6" FontWeight="SemiBold" FontSize="12" BorderThickness="0" Cursor="Hand">
                                     <Button.Style>
                                         <Style TargetType="Button">
-                                            <Setter Property="Background" Value="#F1F3F5"/>
+                                            <Setter Property="Background" Value="Transparent"/>
                                             <Setter Property="Foreground" Value="#2C3E50"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding OrderPaymentFilter}" Value="ALL">
+                                                <DataTrigger Binding="{Binding SalesLogDateFilter}" Value="TODAY">
                                                     <Setter Property="Background" Value="#2C3E50"/>
                                                     <Setter Property="Foreground" Value="White"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
-                                    <Button.Resources>
-                                        <Style TargetType="Border">
-                                            <Setter Property="CornerRadius" Value="4"/>
-                                        </Style>
-                                    </Button.Resources>
                                 </Button>
-
-                                <Button Content="💵 Tiền mặt" Command="{Binding FilterOrderPaymentCommand}" CommandParameter="CASH"
-                                        Padding="10,4" Margin="0,0,5,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                                <Button Content="7 Ngày" Command="{Binding FilterSalesLogByDateCommand}" CommandParameter="WEEK"
+                                        Padding="12,6" FontWeight="SemiBold" FontSize="12" BorderThickness="0" Cursor="Hand">
                                     <Button.Style>
                                         <Style TargetType="Button">
-                                            <Setter Property="Background" Value="#F1F3F5"/>
+                                            <Setter Property="Background" Value="Transparent"/>
                                             <Setter Property="Foreground" Value="#2C3E50"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding OrderPaymentFilter}" Value="CASH">
-                                                    <Setter Property="Background" Value="#27AE60"/>
+                                                <DataTrigger Binding="{Binding SalesLogDateFilter}" Value="WEEK">
+                                                    <Setter Property="Background" Value="#2C3E50"/>
                                                     <Setter Property="Foreground" Value="White"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
-                                    <Button.Resources>
-                                        <Style TargetType="Border">
-                                            <Setter Property="CornerRadius" Value="4"/>
-                                        </Style>
-                                    </Button.Resources>
                                 </Button>
-
-                                <Button Content="📲 VietQR" Command="{Binding FilterOrderPaymentCommand}" CommandParameter="VIETQR"
-                                        Padding="10,4" Margin="0,0,5,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                                <Button Content="Tháng này" Command="{Binding FilterSalesLogByDateCommand}" CommandParameter="MONTH"
+                                        Padding="12,6" FontWeight="SemiBold" FontSize="12" BorderThickness="0" Cursor="Hand">
                                     <Button.Style>
                                         <Style TargetType="Button">
-                                            <Setter Property="Background" Value="#F1F3F5"/>
+                                            <Setter Property="Background" Value="Transparent"/>
                                             <Setter Property="Foreground" Value="#2C3E50"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding OrderPaymentFilter}" Value="VIETQR">
-                                                    <Setter Property="Background" Value="#2980B9"/>
+                                                <DataTrigger Binding="{Binding SalesLogDateFilter}" Value="MONTH">
+                                                    <Setter Property="Background" Value="#2C3E50"/>
                                                     <Setter Property="Foreground" Value="White"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
-                                    <Button.Resources>
-                                        <Style TargetType="Border">
-                                            <Setter Property="CornerRadius" Value="4"/>
+                                </Button>
+                                <Button Content="Tất cả" Command="{Binding FilterSalesLogByDateCommand}" CommandParameter="ALL"
+                                        Padding="12,6" FontWeight="SemiBold" FontSize="12" BorderThickness="0" Cursor="Hand">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="Foreground" Value="#2C3E50"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SalesLogDateFilter}" Value="ALL">
+                                                    <Setter Property="Background" Value="#2C3E50"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
                                         </Style>
-                                    </Button.Resources>
+                                    </Button.Style>
                                 </Button>
                             </StackPanel>
-                        </Grid>
+                        </Border>
 
-                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding ReportRecentOrders}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,0,8" Padding="12,10" Background="#FAFAFA" CornerRadius="8" BorderBrush="#EEEEEE" BorderThickness="1">
-                                            <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <TextBlock Text="Từ ngày:" FontSize="12" Foreground="#7F8C8D" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <DatePicker SelectedDate="{Binding SalesLogFromDate}" Width="125" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock Text="Đến ngày:" FontSize="12" Foreground="#7F8C8D" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <DatePicker SelectedDate="{Binding SalesLogToDate}" Width="125" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button Content="Lọc ngày" Command="{Binding ApplySalesLogCustomDateRangeCommand}"
+                                    Background="#27AE60" Foreground="White" FontWeight="Bold" FontSize="12" Padding="12,6" BorderThickness="0" Cursor="Hand">
+                                <Button.Resources>
+                                    <Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style>
+                                </Button.Resources>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+                </Grid>
+            </Border>
 
-                                                <!-- Dòng 1: Mã HĐ, Giờ thanh toán, Hình thức -->
-                                                <DockPanel Grid.Row="0">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding OrderNumber, StringFormat='#{0}'}" FontWeight="Bold" FontSize="13" Foreground="#2C3E50"/>
-                                                        <TextBlock Text="{Binding CreatedAt, StringFormat='{}{0:dd/MM HH:mm}'}" FontSize="11" Foreground="#7F8C8D" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{Binding BranchName, StringFormat='- {0}'}" FontSize="11" Foreground="#95A5A6" Margin="4,0,0,0" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-
-                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                                        <!-- Trạng thái hoàn tiền / thanh toán -->
-                                                        <Border Background="{Binding StatusBadgeBackground}" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
-                                                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontSize="10" FontWeight="Bold"/>
-                                                        </Border>
-
-                                                        <!-- Hình thức thanh toán -->
-                                                        <Border CornerRadius="4" Padding="6,2">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="#EAFAF1"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding PaymentMethod}" Value="VIETQR">
-                                                                            <Setter Property="Background" Value="#EBF5FB"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
-                                                            <TextBlock Text="{Binding PaymentMethodDisplay}" FontSize="10" FontWeight="Bold">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="#27AE60"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding PaymentMethod}" Value="VIETQR">
-                                                                                <Setter Property="Foreground" Value="#2980B9"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </Border>
-                                                    </StackPanel>
-                                                </DockPanel>
-
-                                                <!-- Dòng 2: Món đã mua, Tổng tiền & Nút Hoàn tiền -->
-                                                <DockPanel Grid.Row="1" Margin="0,6,0,0">
-                                                    <StackPanel DockPanel.Dock="Left">
-                                                        <TextBlock Text="{Binding ItemsSummary}" FontSize="12" Foreground="#4A5568" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
-                                                        <TextBlock Text="{Binding CashierName, StringFormat='Thu ngân: {0}'}" FontSize="11" Foreground="#A0AEC0" Margin="0,2,0,0"/>
-                                                    </StackPanel>
-
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding FinalAmount, StringFormat='{}{0:N0} đ'}" 
-                                                                   FontWeight="Bold" FontSize="15" Foreground="#27AE60" VerticalAlignment="Center"/>
-
-                                                        <!-- Nút In Phiếu Pha Chế -->
-                                                        <Button Content="📋 Phiếu pha chế" 
-                                                                Command="{Binding DataContext.OpenKitchenTicketCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                CommandParameter="{Binding}"
-                                                                Background="#EBF8FF" Foreground="#2B6CB0" BorderBrush="#BEE3F8" BorderThickness="1"
-                                                                FontSize="11" FontWeight="Bold" Padding="8,3" Cursor="Hand" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                            <Button.Resources>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="CornerRadius" Value="4"/>
-                                                                </Style>
-                                                            </Button.Resources>
-                                                        </Button>
-
-                                                        <!-- Nút Hoàn Tiền -->
-                                                        <Button Content="↩️ Hoàn tiền" 
-                                                                Command="{Binding DataContext.OpenRefundDialogCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                CommandParameter="{Binding}"
-                                                                Visibility="{Binding CanRefund, Converter={StaticResource BoolToVis}}"
-                                                                Background="#FFF5F5" Foreground="#E53E3E" BorderBrush="#FEB2B2" BorderThickness="1"
-                                                                FontSize="11" FontWeight="Bold" Padding="8,3" Cursor="Hand" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                            <Button.Resources>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="CornerRadius" Value="4"/>
-                                                                </Style>
-                                                            </Button.Resources>
-                                                        </Button>
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+            <!-- 2. Thanh Tìm Kiếm & Lọc Nhanh Thanh Toán / Trạng Thái -->
+            <Border Grid.Row="1" Background="White" CornerRadius="10" Padding="15,12" Margin="0,0,0,15" BorderBrush="#E8ECEF" BorderThickness="1">
+                <DockPanel>
+                    <!-- Ô tìm kiếm -->
+                    <Grid DockPanel.Dock="Left" Width="340" Margin="0,0,15,0">
+                        <TextBox Text="{Binding SalesLogSearchKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="36" Padding="30,0,10,0" VerticalContentAlignment="Center"
+                                 FontSize="13" BorderBrush="#CBD5E1">
+                            <TextBox.Resources>
+                                <Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style>
+                            </TextBox.Resources>
+                        </TextBox>
+                        <TextBlock Text="🔍" FontSize="13" Foreground="#94A3B8" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
+                        <TextBlock Text="Tìm theo mã HĐ, tên món, thu ngân..." FontSize="12" Foreground="#94A3B8"
+                                   VerticalAlignment="Center" Margin="32,0,0,0" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogSearchKeyword}" Value="">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Grid>
-                </Border>
-            </Grid>
+
+                    <!-- Lọc Thanh Toán + Trạng Thái -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="Thanh toán:" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Button Content="Tất cả" Command="{Binding FilterSalesLogPaymentCommand}" CommandParameter="ALL"
+                                Padding="10,6" Margin="0,0,4,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogPaymentFilter}" Value="ALL">
+                                            <Setter Property="Background" Value="#2C3E50"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="💵 Tiền mặt" Command="{Binding FilterSalesLogPaymentCommand}" CommandParameter="CASH"
+                                Padding="10,6" Margin="0,0,4,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogPaymentFilter}" Value="CASH">
+                                            <Setter Property="Background" Value="#27AE60"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="📲 VietQR" Command="{Binding FilterSalesLogPaymentCommand}" CommandParameter="VIETQR"
+                                Padding="10,6" Margin="0,0,16,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogPaymentFilter}" Value="VIETQR">
+                                            <Setter Property="Background" Value="#2980B9"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <TextBlock Text="Trạng thái:" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Button Content="Tất cả" Command="{Binding FilterSalesLogStatusCommand}" CommandParameter="ALL"
+                                Padding="10,6" Margin="0,0,4,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogStatusFilter}" Value="ALL">
+                                            <Setter Property="Background" Value="#2C3E50"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="✅ Chưa hoàn" Command="{Binding FilterSalesLogStatusCommand}" CommandParameter="ACTIVE_ONLY"
+                                Padding="10,6" Margin="0,0,4,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogStatusFilter}" Value="ACTIVE_ONLY">
+                                            <Setter Property="Background" Value="#16A34A"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="↩️ Có hoàn tiền" Command="{Binding FilterSalesLogStatusCommand}" CommandParameter="REFUNDED_ONLY"
+                                Padding="10,6" FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SalesLogStatusFilter}" Value="REFUNDED_ONLY">
+                                            <Setter Property="Background" Value="#DC2626"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- 3. Danh sách hóa đơn toàn chiều rộng -->
+            <Border Grid.Row="2" Background="White" CornerRadius="12" Padding="18" BorderBrush="#E8ECEF" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding SalesLogOrders}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,0,0,10" Padding="14,12" Background="#FAFAFA" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <!-- Dòng 1: Mã HĐ, Thời gian, Chi nhánh & Badges -->
+                                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding OrderNumber, StringFormat='#{0}'}" FontWeight="Bold" FontSize="14" Foreground="#1E293B"/>
+                                                <TextBlock Text="{Binding CreatedAt, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" FontSize="12" Foreground="#64748B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding BranchName, StringFormat='• {0}'}" FontSize="12" Foreground="#0284C7" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Border Background="{Binding StatusBadgeBackground}" CornerRadius="5" Padding="8,3" Margin="0,0,6,0">
+                                                    <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontSize="11" FontWeight="Bold"/>
+                                                </Border>
+
+                                                <Border CornerRadius="5" Padding="8,3">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#EAFAF1"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding PaymentMethod}" Value="VIETQR">
+                                                                    <Setter Property="Background" Value="#EBF5FB"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding PaymentMethodDisplay}" FontSize="11" FontWeight="Bold">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="#27AE60"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding PaymentMethod}" Value="VIETQR">
+                                                                        <Setter Property="Foreground" Value="#2980B9"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <!-- Dòng 2: Chi tiết món, Thu ngân, Thành tiền & 3 nút thao tác -->
+                                        <DockPanel Grid.Row="1">
+                                            <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ItemsSummary}" FontSize="13" Foreground="#334155" TextWrapping="Wrap" MaxWidth="560"/>
+                                                <TextBlock Text="{Binding CashierName, StringFormat='Thu ngân: {0}'}" FontSize="11" Foreground="#94A3B8" Margin="0,3,0,0"/>
+                                            </StackPanel>
+
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding FinalAmount, StringFormat='{}{0:N0} đ'}"
+                                                           FontWeight="Bold" FontSize="16" Foreground="#16A34A" VerticalAlignment="Center" Margin="0,0,10,0"/>
+
+                                                <!-- Nút In lại hóa đơn K80 -->
+                                                <Button Content="🧾 In hóa đơn"
+                                                        Command="{Binding DataContext.OpenReprintReceiptCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Background="#EEF2FF" Foreground="#4338CA" BorderBrush="#C7D2FE" BorderThickness="1"
+                                                        FontSize="11" FontWeight="Bold" Padding="10,5" Cursor="Hand" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                    <Button.Resources>
+                                                        <Style TargetType="Border"><Setter Property="CornerRadius" Value="5"/></Style>
+                                                    </Button.Resources>
+                                                </Button>
+
+                                                <!-- Nút In Phiếu Pha Chế -->
+                                                <Button Content="📋 Phiếu pha chế"
+                                                        Command="{Binding DataContext.OpenKitchenTicketCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Background="#EBF8FF" Foreground="#2B6CB0" BorderBrush="#BEE3F8" BorderThickness="1"
+                                                        FontSize="11" FontWeight="Bold" Padding="10,5" Cursor="Hand" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                    <Button.Resources>
+                                                        <Style TargetType="Border"><Setter Property="CornerRadius" Value="5"/></Style>
+                                                    </Button.Resources>
+                                                </Button>
+
+                                                <!-- Nút Hoàn Tiền -->
+                                                <Button Content="↩️ Hoàn tiền"
+                                                        Command="{Binding DataContext.OpenRefundDialogCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding ShowRefundButton, Converter={StaticResource BoolToVis}}"
+                                                        Background="#FFF5F5" Foreground="#E53E3E" BorderBrush="#FEB2B2" BorderThickness="1"
+                                                        FontSize="11" FontWeight="Bold" Padding="10,5" Cursor="Hand" VerticalAlignment="Center">
+                                                    <Button.Resources>
+                                                        <Style TargetType="Border"><Setter Property="CornerRadius" Value="5"/></Style>
+                                                    </Button.Resources>
+                                                </Button>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
         </Grid>
-    </ScrollViewer>
 
         <!-- ==================== GIAO DIỆN 5: MÀN HÌNH QUẢN LÝ MÓN NƯỚC, GIÁ & CÔNG THỨC PHA CHẾ (BOM) ==================== -->
         <Grid Grid.Column="1" Grid.ColumnSpan="2" Margin="25" Visibility="{Binding IsProductView, Converter={StaticResource BoolToVis}}">
@@ -2972,6 +3193,7 @@
                                                     <Button Content="✏️ Sửa"
                                                             Command="{Binding DataContext.OpenEditEmployeeDialogCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}"
+                                                            Visibility="{Binding CanManage, Converter={StaticResource BoolToVis}}"
                                                             Background="#3182CE" Foreground="White" FontWeight="Bold" FontSize="10"
                                                             Padding="8,4" Margin="0,0,6,0" Cursor="Hand" BorderThickness="0">
                                                         <Button.Resources>
@@ -2984,6 +3206,7 @@
                                                     <Button Content="🔑 Reset Pass"
                                                             Command="{Binding DataContext.ResetEmployeePasswordCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}"
+                                                            Visibility="{Binding CanManage, Converter={StaticResource BoolToVis}}"
                                                             Background="#DD6B20" Foreground="White" FontWeight="Bold" FontSize="10"
                                                             Padding="8,4" Margin="0,0,6,0" Cursor="Hand" BorderThickness="0">
                                                         <Button.Resources>
@@ -2996,6 +3219,7 @@
                                                     <Button Content="Bật/Tắt"
                                                             Command="{Binding DataContext.ToggleEmployeeStatusCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}"
+                                                            Visibility="{Binding CanToggleStatus, Converter={StaticResource BoolToVis}}"
                                                             Background="#718096" Foreground="White" FontWeight="Bold" FontSize="10"
                                                             Padding="8,4" Cursor="Hand" BorderThickness="0">
                                                         <Button.Resources>
