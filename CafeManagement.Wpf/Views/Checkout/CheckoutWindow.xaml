@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Thanh Toán Đơn Hàng" 
-        Height="630" Width="600"
+        Height="660" Width="640"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="#F4F6F9"
@@ -112,17 +112,44 @@
                 Visibility="{Binding IsQrMode, Converter={StaticResource BoolToVis}}">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="190" />
+                    <ColumnDefinition Width="245" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Mô phỏng QR -->
-                <Border Grid.Column="0" Background="#F1F3F5" CornerRadius="10" Padding="10" VerticalAlignment="Center" Height="190">
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="📷" FontSize="60" HorizontalAlignment="Center"/>
-                        <TextBlock Text="VIETQR ĐỘNG" FontWeight="Bold" FontSize="12" Foreground="#2980B9" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                        <TextBlock Text="Quét qua App Ngân Hàng" FontSize="11" Foreground="#7F8C8D" HorizontalAlignment="Center"/>
-                    </StackPanel>
+                <!-- Khung hiển thị VietQR Động (3 trạng thái: Thành công / Đang tải / Lỗi) -->
+                <Border Grid.Column="0" Background="White" BorderBrush="#DEE2E6" BorderThickness="1"
+                        CornerRadius="10" Padding="6" VerticalAlignment="Center" Height="295">
+                    <Grid>
+                        <!-- Trạng thái 1: Ảnh VietQR đã tải -->
+                        <Image Source="{Binding QrImage}"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Visibility="{Binding HasQrImage, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- Trạng thái 2: Đang tải -->
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Visibility="{Binding IsQrLoading, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="⏳" FontSize="36" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                            <TextBlock Text="Đang tạo mã VietQR..." FontWeight="SemiBold" FontSize="13"
+                                       Foreground="#2980B9" HorizontalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- Trạng thái 3: Lỗi / Offline -->
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10"
+                                    Visibility="{Binding HasQrError, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="⚠️" FontSize="34" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                            <TextBlock Text="{Binding QrErrorMessage}"
+                                       TextWrapping="Wrap" TextAlignment="Center"
+                                       FontSize="11.5" Foreground="#C0392B" Margin="0,0,0,10"/>
+                            <Button Content="🔄 Tải lại QR"
+                                    Command="{Binding ReloadQrCommand}"
+                                    Height="32" Padding="12,0"
+                                    Background="#EDF2F7" Foreground="#2C3E50"
+                                    FontWeight="SemiBold" FontSize="12"
+                                    BorderThickness="0" Cursor="Hand"
+                                    HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
 
                 <!-- Thông tin tài khoản -->
@@ -137,7 +164,18 @@
                     <TextBlock Text="{Binding AccountHolder}" FontWeight="Bold" FontSize="14" Foreground="#2C3E50" Margin="0,0,0,8"/>
 
                     <TextBlock Text="Nội dung chuyển khoản:" FontSize="11" Foreground="#7F8C8D"/>
-                    <TextBlock Text="{Binding OrderNumber}" FontWeight="Bold" FontSize="15" Foreground="#E65100"/>
+                    <TextBlock Text="{Binding TransferContent}" FontWeight="Bold" FontSize="15" Foreground="#E65100" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Quét mã qua App Ngân Hàng để tự điền số tiền &amp; nội dung."
+                               FontSize="11" Foreground="#6C757D" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                    <Button Content="🔄 Tải lại mã QR"
+                            Command="{Binding ReloadQrCommand}"
+                            Height="30" Padding="10,0"
+                            HorizontalAlignment="Left"
+                            Background="#F1F3F5" Foreground="#495057"
+                            FontSize="11.5" FontWeight="SemiBold"
+                            BorderThickness="0" Cursor="Hand"/>
                 </StackPanel>
             </Grid>
         </Border>

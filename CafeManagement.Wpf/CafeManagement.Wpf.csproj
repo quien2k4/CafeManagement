@@ -17,6 +17,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="vietqr_config.json" Condition="Exists('vietqr_config.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="vietqr_config.example.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="CafeManagement.Core.Models" />
     <Using Include="CafeManagement.Core.Common.Models" />
     <Using Include="CafeManagement.Core.DTOs.Categories" />

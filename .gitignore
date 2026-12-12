@@ -361,3 +361,6 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local VietQR payment configuration (contains real bank account info)
+vietqr_config.json

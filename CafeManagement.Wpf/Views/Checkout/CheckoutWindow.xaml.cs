@@ -32,4 +32,10 @@ public partial class CheckoutWindow : Window
         DialogResult = false;
         Close();
     }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ViewModel.CancelPendingQrLoad();
+        base.OnClosed(e);
+    }
 }
